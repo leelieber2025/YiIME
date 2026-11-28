@@ -6,6 +6,10 @@
 
 ## [Unreleased]
 
+## [0.2.8] - 2026-11-28
+
+**升级后请重启电脑。**
+
 ### 修复
 
 - 同时打开两个设置窗口时，调整模型顺序不会取消另一个窗口新增或删除的模型。
@@ -385,7 +389,8 @@ Linux：
 
 - 命令行工具 `yiime`（`query` 查候选、`translate` 测试翻译），提供 tar.gz 与 .deb。
 
-[Unreleased]: https://github.com/leelieber2025/YiIME/compare/v0.2.7...HEAD
+[Unreleased]: https://github.com/leelieber2025/YiIME/compare/v0.2.8...HEAD
+[0.2.8]: https://github.com/leelieber2025/YiIME/compare/v0.2.7...v0.2.8
 [0.2.7]: https://github.com/leelieber2025/YiIME/compare/v0.2.6...v0.2.7
 [0.2.6]: https://github.com/leelieber2025/YiIME/compare/v0.2.5...v0.2.6
 [0.2.5]: https://github.com/leelieber2025/YiIME/compare/v0.2.4...v0.2.5
