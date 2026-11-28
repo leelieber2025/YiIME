@@ -392,6 +392,8 @@ struct State {
     settings_scroll: Cell<i32>,
     /// Which LLM profile tab is visible in the settings window (0..LLM_PROFILE_COUNT).
     settings_llm_tab: Cell<usize>,
+    /// Stable profile ids shown in the open settings window, kept in tab order.
+    settings_llm_ids: RefCell<[String; 3]>,
     /// Screen rectangle of the target's text cursor; the box is placed against it.
     anchor: Cell<RECT>,
     /// Cursor rectangle sent by the TSF DLL before activation.
@@ -446,8 +448,8 @@ struct State {
     numpad: Cell<bool>,
     /// Current session was opened by typing a key (blocks cross-app draft auto-restore).
     key_started: Cell<bool>,
-    import_tx: Sender<Result<(usize, usize), String>>,
-    import_rx: Receiver<Result<(usize, usize), String>>,
+    import_tx: Sender<Result<(usize, usize, usize), String>>,
+    import_rx: Receiver<Result<(usize, usize, usize), String>>,
     import_busy: Cell<bool>,
     dict_retries: Cell<u8>,
     dict_words_path: RefCell<Option<PathBuf>>,
@@ -631,7 +633,10 @@ fn load_history() -> Option<Vec<HistoryEntry>> {
     history().and_then(|history| history.try_load())
 }
 fn clear_history() -> bool {
-    let cleared = history().is_none_or(|history| history.clear());
+    let Some(history) = history() else {
+        return false;
+    };
+    let cleared = history.clear();
     if cleared {
         history::refresh_open_history();
     }
@@ -648,14 +653,13 @@ fn local_time() -> String {
 /// Records a committed translation (not when history is off); a repeated sentence keeps only
 /// its newest entry.
 fn remember_translation(chinese: &str, english: &str) {
-    if SELF_TEST.load(Ordering::Relaxed)
-        || !option(Flag::HistoryEnabled)
-        || chinese.trim().is_empty()
-    {
+    if SELF_TEST.load(Ordering::Relaxed) || chinese.trim().is_empty() {
         return;
     }
     if let Some(history) = history() {
-        history.remember(chinese, english, local_time());
+        history.remember_if(chinese, english, local_time(), || {
+            option(Flag::HistoryEnabled)
+        });
     }
 }
 /// Loads history entry `index` into the draft (replacing it); the status line shows its time
@@ -2344,7 +2348,10 @@ unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM
                 while let Ok(result) = state.import_rx.try_recv() {
                     refresh_user_words(state);
                     let text = match result {
-                        Ok((added, total)) => format!(
+                        Ok((added, total, skipped)) if skipped > 0 => format!(
+                            "已导入 {added} 个新词（文件中共 {total} 个，跳过 {skipped} 行），立即生效（从下一次输入起）。"
+                        ),
+                        Ok((added, total, _)) => format!(
                             "已导入 {added} 个新词（文件中共 {total} 个），立即生效（从下一次输入起）。"
                         ),
                         Err(error) => format!("导入失败：{error}"),
@@ -2788,6 +2795,7 @@ unsafe fn create(hwnd: HWND) -> LRESULT {
             settings_min: Cell::new((0, 0)),
             settings_scroll: Cell::new(0),
             settings_llm_tab: Cell::new(0),
+            settings_llm_ids: RefCell::new([String::new(), String::new(), String::new()]),
             anchor: Cell::new(caret_of(target)),
             pending_anchor: Cell::new(None),
             target: Cell::new(target),

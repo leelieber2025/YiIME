@@ -82,7 +82,8 @@ class YiIMEInputController: IMKInputController {
             return send("\u{8}", client: client)
         case 53: // Esc
             return send("\u{1b}", client: client)
-        case 48, 123, 124, 125, 126: // Tab, arrow keys
+        case 48, 115, 116, 117, 119, 121, 123, 124, 125, 126:
+            // Tab, Home, Page Up, Forward Delete, End, Page Down, arrow keys
             return active
         default:
             break

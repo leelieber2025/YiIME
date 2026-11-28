@@ -213,9 +213,9 @@ fn import(args: &[std::ffi::OsString]) -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    let words = match std::fs::read(file) {
+    let result = match std::fs::read(file) {
         Ok(bytes) => match yiime_core::import_words(&bytes) {
-            Ok(words) => words,
+            Ok(result) => result,
             Err(error) => {
                 eprintln!("{}：{error}", file.display());
                 return ExitCode::FAILURE;
@@ -227,19 +227,34 @@ fn import(args: &[std::ffi::OsString]) -> ExitCode {
         }
     };
     let Some(into) = into else {
-        for (word, code) in &words {
-            println!("{word} {code}");
+        for word in &result.words {
+            if word.syllables.is_empty() {
+                println!("{} {}", word.word, word.code);
+            } else {
+                println!("{} {} {}", word.word, word.code, word.syllables);
+            }
+        }
+        if result.skipped > 0 {
+            eprintln!("已跳过 {} 行", result.skipped);
         }
         return ExitCode::SUCCESS;
     };
-    let added = match yiime_core::import_into(into, &words) {
+    let added = match yiime_core::import_into(into, &result.words) {
         Ok(added) => added,
         Err(error) => {
             eprintln!("写入 {} 失败：{error}", into.display());
             return ExitCode::FAILURE;
         }
     };
-    eprintln!("已导入 {added} 个新词（共读到 {} 个）", words.len());
+    if result.skipped > 0 {
+        eprintln!(
+            "已导入 {added} 个新词（共读到 {} 个，跳过 {} 行）",
+            result.words.len(),
+            result.skipped
+        );
+    } else {
+        eprintln!("已导入 {added} 个新词（共读到 {} 个）", result.words.len());
+    }
     ExitCode::SUCCESS
 }
 

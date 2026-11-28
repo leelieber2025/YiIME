@@ -1025,7 +1025,15 @@ fn llm(
                     if delay >= remaining {
                         return Err(ureq::Error::Status(429, response));
                     }
-                    let _ = response.into_string();
+                    // The Retry-After header is enough; do not wait on a slow body, then recheck
+                    // the deadline before sleeping so the wait cannot run past the budget.
+                    drop(response);
+                    let remaining = deadline.saturating_duration_since(Instant::now());
+                    if delay >= remaining {
+                        return Err(
+                            std::io::Error::new(std::io::ErrorKind::TimedOut, "timed out").into(),
+                        );
+                    }
                     if !delay.is_zero() {
                         std::thread::sleep(delay);
                     }
@@ -2203,6 +2211,7 @@ Connection: close
             model: model.to_owned(),
             key: key.to_owned(),
             disable_thinking,
+            id: String::new(),
         }
     }
 
@@ -2674,9 +2683,64 @@ Connection: close
         );
         handle.join().unwrap();
         let seen = seen.load(std::sync::atomic::Ordering::Relaxed);
-        assert!(
-            seen <= 2,
-            "kept retrying after the budget ended ({seen} requests)"
+        assert_eq!(
+            seen, 1,
+            "expected one request and no retry after a 5s Retry-After ({seen} requests)"
         );
+    }
+
+    #[test]
+    fn llm_does_not_wait_for_a_slow_429_body_before_giving_up() {
+        let server = TcpListener::bind("127.0.0.1:0").unwrap();
+        server.set_nonblocking(true).unwrap();
+        let addr = server.local_addr().unwrap();
+        let seen = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let seen_thread = seen.clone();
+        let handle = std::thread::spawn(move || {
+            let deadline = Instant::now() + Duration::from_secs(4);
+            loop {
+                match server.accept() {
+                    Ok((mut stream, _)) => {
+                        let _ = stream.set_nonblocking(false);
+                        let _ = read_request(&mut stream);
+                        seen_thread.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        let reply = r#"{"error":{"message":"busy","code":"engine_overloaded"}}"#;
+                        let head = format!(
+                            "HTTP/1.1 429 Too Many Requests\r\nContent-Type: application/json\r\nRetry-After: 1\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                            reply.len()
+                        );
+                        let _ = stream.write_all(head.as_bytes());
+                        let _ = stream.flush();
+                        // Headers are out; drip the body well past the translation budget.
+                        for byte in reply.as_bytes() {
+                            std::thread::sleep(Duration::from_millis(400));
+                            if stream.write_all(&[*byte]).is_err() {
+                                break;
+                            }
+                            let _ = stream.flush();
+                        }
+                    }
+                    Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                        if Instant::now() >= deadline {
+                            break;
+                        }
+                        std::thread::sleep(Duration::from_millis(10));
+                    }
+                    Err(_) => break,
+                }
+            }
+        });
+        let url = format!("http://{addr}/v1/chat/completions");
+        let settings = llm_settings(&url, "only");
+        let started = Instant::now();
+        let outcome = with_llm_budget(Duration::from_millis(600), || translate(&settings, "你好"));
+        let elapsed = started.elapsed();
+        assert!(outcome.result.is_err());
+        assert!(
+            elapsed < Duration::from_secs(2),
+            "waited for the slow 429 body or slept past the budget: {elapsed:?}"
+        );
+        handle.join().unwrap();
+        assert_eq!(seen.load(std::sync::atomic::Ordering::Relaxed), 1);
     }
 }

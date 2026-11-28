@@ -3,8 +3,15 @@ pub(crate) use crate::table::{folded_initials, normalize_frequency_pinyin};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::{Arc, OnceLock, PoisonError, RwLock, RwLockReadGuard};
 
+/// One user word under a code; `syllables` is space-separated pinyin when known (from import).
+#[derive(Clone, Debug)]
+struct UserWord {
+    text: Arc<str>,
+    syllables: String,
+}
+
 /// User words by code, most recent first.
-type UserWords = BTreeMap<String, Vec<Arc<str>>>;
+type UserWords = BTreeMap<String, Vec<UserWord>>;
 
 /// Bundled dictionaries precompiled by `build.rs` (see `table.rs`).
 #[cfg(feature = "bundled")]
@@ -455,16 +462,22 @@ impl MixedInput {
     /// Candidates under one full Wubi code: user words first, then the dictionary by frequency.
     fn wubi_slot(&self, code: &str) -> Vec<(Arc<str>, u64)> {
         let words = self.user_words();
+        self.wubi_slot_in(&words, code)
+    }
+
+    fn wubi_slot_in(&self, words: &UserWords, code: &str) -> Vec<(Arc<str>, u64)> {
         let user = words.get(code);
         let mut slot: Vec<(Arc<str>, u64)> = user
             .into_iter()
             .flatten()
-            .map(|text| (text.clone(), u64::MAX))
+            .map(|word| (word.text.clone(), u64::MAX))
             .collect();
         slot.extend(
             self.table
                 .get(Side::Wubi, code)
-                .filter(|entry| user.is_none_or(|words| !words.iter().any(|w| &**w == entry.text)))
+                .filter(|entry| {
+                    user.is_none_or(|words| !words.iter().any(|word| &*word.text == entry.text))
+                })
                 .map(|entry| (Arc::from(entry.text), entry.weight)),
         );
         slot
@@ -498,7 +511,7 @@ impl MixedInput {
         }
         codes
             .into_iter()
-            .flat_map(|code| self.wubi_slot(code))
+            .flat_map(|code| self.wubi_slot_in(&user, code))
             .collect()
     }
 
@@ -734,7 +747,14 @@ impl MixedInput {
         };
         // User words (typed in or imported) come first under their exact code in every order:
         // Wubi first or pinyin first, they never rank behind built-in words.
-        let user: Vec<Arc<str>> = self.user_words().get(&code).cloned().unwrap_or_default();
+        let user: Vec<Arc<str>> = self
+            .user_words()
+            .get(&code)
+            .into_iter()
+            .flatten()
+            .filter(|word| wanted.is_empty() || user_word_matches_separators(word, &wanted))
+            .map(|word| word.text.clone())
+            .collect();
         let user_source = if self.is_pinyin_code(py) {
             Source::Pinyin
         } else {
@@ -926,6 +946,16 @@ pub(super) fn boundaries(code: &str, separator: char) -> Vec<usize> {
     result
 }
 
+fn user_word_matches_separators(word: &UserWord, wanted: &[usize]) -> bool {
+    if !word.syllables.is_empty() {
+        let own = boundaries(&word.syllables, ' ');
+        return wanted.iter().all(|offset| own.contains(offset));
+    }
+    // No stored syllables: only keep the word if its unit count matches the explicit split.
+    let units = word.text.chars().filter(|ch| !ch.is_whitespace()).count();
+    units == wanted.len() + 1
+}
+
 /// Parses user words (`word code` per line, whitespace-separated, `#` starts a comment) into
 /// `user`; a later line for the same word and code moves it to the front.
 fn parse_user_words(user: &mut UserWords, contents: &str) {
@@ -942,9 +972,19 @@ fn parse_user_words(user: &mut UserWords, contents: &str) {
         if text.starts_with('#') || !code.bytes().all(|b| b.is_ascii_lowercase()) {
             continue;
         }
+        let syllables = fields
+            .filter(|field| field.bytes().all(|b| b.is_ascii_lowercase()))
+            .collect::<Vec<_>>()
+            .join(" ");
         let slot = user.entry(code).or_default();
-        slot.retain(|word| &**word != text);
-        slot.insert(0, text.into());
+        slot.retain(|word| word.text.as_ref() != text);
+        slot.insert(
+            0,
+            UserWord {
+                text: text.into(),
+                syllables,
+            },
+        );
     }
 }
 
@@ -1160,6 +1200,20 @@ mod tests {
         );
         assert_eq!(full.candidates("xi'an", 9)[0].text, "西安");
         assert_eq!(boundaries("'xi''an'", '\''), vec![2]);
+    }
+
+    #[test]
+    fn imported_user_word_respects_explicit_pinyin_separators() {
+        let pinyin = "---\n...\n西安\txi an\t10\n";
+        // Only 先 is a user word; 西安 comes from the built-in table (the reported case).
+        let input = MixedInput::from_rime("", pinyin).with_user_words("先 xian\n");
+        assert_eq!(input.candidates("xian", 9)[0].text, "先");
+        let separated = input.candidates("xi'an", 9);
+        assert_eq!(separated[0].text, "西安");
+        assert!(
+            separated.iter().all(|candidate| candidate.text != "先"),
+            "user word 先 was ranked above 西安 for xi'an"
+        );
     }
 
     #[test]

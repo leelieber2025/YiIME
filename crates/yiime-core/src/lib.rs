@@ -56,7 +56,8 @@ pub use engine::{
 pub use history::{HISTORY_CAP, HISTORY_FILE, History, HistoryEntry, history_label};
 pub use hotkey::{DEFAULT_PLAIN_TOGGLE, Hotkey, conflicts_with_builtin, parse_hotkey};
 pub use import::{
-    ImportedWord, decode_text, import_words, merge_user_words, parse_scel, parse_text_export,
+    ImportResult, ImportedWord, decode_text, import_words, merge_user_words, parse_scel,
+    parse_text_export, parse_text_export_report,
 };
 #[cfg(feature = "engine")]
 pub use inline::ui as inline_ui;

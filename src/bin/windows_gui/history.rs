@@ -17,6 +17,18 @@ pub(super) fn refresh_open_history() {
     }
 }
 unsafe fn fill_history(window: HWND) {
+    if !option(Flag::HistoryEnabled) {
+        unsafe {
+            let list = GetDlgItem(window, HISTORY_LIST);
+            SendMessageW(list, LB_RESETCONTENT, 0, 0);
+            set_text(
+                GetDlgItem(window, HISTORY_STATUS),
+                "输入记忆已关闭（设置里可打开）",
+            );
+        }
+        HISTORY_VIEW.with(|view| view.borrow_mut().clear());
+        return;
+    }
     let loaded = load_history();
     let unreadable = loaded.is_none();
     let entries = loaded.unwrap_or_default();
@@ -36,9 +48,7 @@ unsafe fn fill_history(window: HWND) {
         }
         set_text(
             GetDlgItem(window, HISTORY_STATUS),
-            &if !option(Flag::HistoryEnabled) {
-                "输入记忆已关闭（设置里可打开）".to_owned()
-            } else if unreadable {
+            &if unreadable {
                 "输入记忆暂时无法读取（已保留原文件，请稍后重试）。".to_owned()
             } else if entries.is_empty() {
                 "还没有输入记忆：翻译上屏后会自动记住。".to_owned()

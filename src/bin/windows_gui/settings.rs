@@ -744,7 +744,12 @@ fn select_llm_tab(hwnd: HWND, state: &State, index: usize) {
     apply_llm_tab(hwnd, state);
 }
 
-fn read_llm_profile(hwnd: HWND, index: usize, field: &impl Fn(i32) -> String) -> LlmProfile {
+fn read_llm_profile(
+    hwnd: HWND,
+    index: usize,
+    field: &impl Fn(i32) -> String,
+    ids: &[String; 3],
+) -> LlmProfile {
     LlmProfile {
         url: field(SETTINGS_LLM_URL[index]),
         model: field(SETTINGS_LLM_MODEL[index]),
@@ -757,6 +762,7 @@ fn read_llm_profile(hwnd: HWND, index: usize, field: &impl Fn(i32) -> String) ->
                 0,
             )
         } == 1,
+        id: ids[index].clone(),
     }
 }
 
@@ -771,7 +777,7 @@ fn swap_window_text(hwnd: HWND, a: i32, b: i32) {
     }
 }
 
-fn swap_llm_profile_fields(hwnd: HWND, left: usize, right: usize) {
+fn swap_llm_profile_fields(hwnd: HWND, left: usize, right: usize, state: &State) {
     swap_window_text(hwnd, SETTINGS_LLM_URL[left], SETTINGS_LLM_URL[right]);
     swap_window_text(hwnd, SETTINGS_LLM_MODEL[left], SETTINGS_LLM_MODEL[right]);
     swap_window_text(hwnd, SETTINGS_LLM_KEY[left], SETTINGS_LLM_KEY[right]);
@@ -783,6 +789,7 @@ fn swap_llm_profile_fields(hwnd: HWND, left: usize, right: usize) {
         SendMessageW(a, BM_SETCHECK, second as usize, 0);
         SendMessageW(b, BM_SETCHECK, first as usize, 0);
     }
+    state.settings_llm_ids.borrow_mut().swap(left, right);
 }
 
 pub(super) unsafe extern "system" fn settings_proc(
@@ -894,6 +901,11 @@ pub(super) unsafe extern "system" fn settings_proc(
                 SETTINGS_LLM_DOWN,
             );
             let profiles = settings.llm_profiles();
+            *state.settings_llm_ids.borrow_mut() = [
+                profiles[0].id.clone(),
+                profiles[1].id.clone(),
+                profiles[2].id.clone(),
+            ];
             for (index, profile) in profiles.iter().enumerate() {
                 let mut tab_style = BS_AUTORADIOBUTTON as u32 | BS_PUSHLIKE as u32 | WS_TABSTOP;
                 if index == 0 {
@@ -1227,10 +1239,10 @@ pub(super) unsafe extern "system" fn settings_proc(
                 if let Some(state) = state_of(owner) {
                     let index = state.settings_llm_tab.get();
                     if command_id == SETTINGS_LLM_UP && index > 0 {
-                        swap_llm_profile_fields(hwnd, index - 1, index);
+                        swap_llm_profile_fields(hwnd, index - 1, index, state);
                         select_llm_tab(hwnd, state, index - 1);
                     } else if command_id == SETTINGS_LLM_DOWN && index + 1 < LLM_PROFILE_COUNT {
-                        swap_llm_profile_fields(hwnd, index, index + 1);
+                        swap_llm_profile_fields(hwnd, index, index + 1, state);
                         select_llm_tab(hwnd, state, index + 1);
                     }
                 }
@@ -1268,16 +1280,20 @@ pub(super) unsafe extern "system" fn settings_proc(
                         url: field(SETTINGS_LLM_URL[0]),
                         model: field(SETTINGS_LLM_MODEL[0]),
                         key: field(SETTINGS_LLM_KEY[0]),
+                        llm_id: state.settings_llm_ids.borrow()[0].clone(),
                         disable_thinking: SendMessageW(
                             GetDlgItem(hwnd, SETTINGS_LLM_THINK[0]),
                             BM_GETCHECK,
                             0,
                             0,
                         ) == 1,
-                        backup_llm: [
-                            read_llm_profile(hwnd, 1, &field),
-                            read_llm_profile(hwnd, 2, &field),
-                        ],
+                        backup_llm: {
+                            let ids = state.settings_llm_ids.borrow();
+                            [
+                                read_llm_profile(hwnd, 1, &field, &ids),
+                                read_llm_profile(hwnd, 2, &field, &ids),
+                            ]
+                        },
                         style: usize::try_from(index)
                             .ok()
                             .and_then(|index| TranslationStyle::ALL.get(index).copied())
@@ -1404,13 +1420,16 @@ pub(super) unsafe extern "system" fn settings_proc(
                             message(hwnd, "翻译服务设置已保存，但保存模式设置失败");
                             return 0;
                         }
-                        if !history_on && !clear_history() {
-                            *state.settings.borrow_mut() = saved;
-                            state
-                                .settings_stamp
-                                .set(settings_dir().map(|dir| yiime_core::SettingsStamp::of(&dir)));
-                            message(hwnd, "设置已保存，但清除输入记忆失败");
-                            return 0;
+                        if !history_on {
+                            history::refresh_open_history();
+                            if !clear_history() {
+                                *state.settings.borrow_mut() = saved;
+                                state.settings_stamp.set(
+                                    settings_dir().map(|dir| yiime_core::SettingsStamp::of(&dir)),
+                                );
+                                message(hwnd, "设置已保存，但清除输入记忆失败");
+                                return 0;
+                            }
                         }
                         *state.settings.borrow_mut() = saved;
                         state
@@ -1539,9 +1558,9 @@ unsafe fn import_dictionary(hwnd: HWND, owner: HWND, state: &State) {
         let result = std::fs::read(&path)
             .map_err(|error| error.to_string())
             .and_then(|bytes| yiime_core::import_words(&bytes).map_err(str::to_owned))
-            .and_then(|words| {
-                yiime_core::import_into(&target, &words)
-                    .map(|added| (added, words.len()))
+            .and_then(|result| {
+                yiime_core::import_into(&target, &result.words)
+                    .map(|added| (added, result.words.len(), result.skipped))
                     .map_err(|e| e.to_string())
             });
         if tx.send(result).is_ok() {

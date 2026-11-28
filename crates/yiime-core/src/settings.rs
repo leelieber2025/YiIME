@@ -7,7 +7,7 @@ use crate::hotkey::{DEFAULT_PLAIN_TOGGLE, parse_hotkey};
 use crate::shuangpin::Shuangpin;
 use crate::style::TranslationStyle;
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 pub const DEFAULT_URL: &str = "https://api.openai.com/v1/chat/completions";
@@ -330,6 +330,9 @@ pub struct LlmProfile {
     pub key: String,
     /// When true, send `reasoning_effort: "none"` and drop it if the endpoint refuses (400/422).
     pub disable_thinking: bool,
+    /// Stable id that does not change with URL, model name, or list order. Assigned on first
+    /// load or save if missing; empty slots have no id.
+    pub id: String,
 }
 
 impl LlmProfile {
@@ -390,6 +393,8 @@ pub struct ApiSettings {
     pub key: String,
     /// Primary profile: send `reasoning_effort: "none"` when true.
     pub disable_thinking: bool,
+    /// Stable id of the primary profile (see [`LlmProfile::id`]).
+    pub llm_id: String,
     /// Optional backup profiles, in saved order after the primary (`url` / `model` / `key`).
     pub backup_llm: [LlmProfile; 2],
     pub style: TranslationStyle,
@@ -420,6 +425,9 @@ pub const SETTINGS_BROKEN: &str =
 /// asks the user to pick a service again instead of sending text to an unselected service.
 pub const UNKNOWN_ENGINE: &str =
     "设置里的翻译服务不可用（可能是新版本配置或格式错误），已保留原文；请在设置里重新选择翻译服务";
+/// Two settings windows made incompatible model-list edits; the file on disk is left as-is.
+pub const LLM_MERGE_CONFLICT: &str =
+    "其他窗口已更改模型列表，已保留已保存的配置；请重新打开设置后再试";
 
 /// Encrypted Google Cloud key file (separate from the LLM key).
 pub const GOOGLE_KEY_FILE: &str = "google.dpapi";
@@ -489,6 +497,7 @@ impl Default for ApiSettings {
             model: String::new(),
             key: String::new(),
             disable_thinking: default_disable_thinking(DEFAULT_URL),
+            llm_id: String::new(),
             backup_llm: Default::default(),
             style: TranslationStyle::default(),
             custom: String::new(),
@@ -541,6 +550,54 @@ fn llm_urls_from_value(value: &serde_json::Value) -> [String; LLM_PROFILE_COUNT]
         }
     }
     urls
+}
+
+/// Id of a configured (non-empty) profile.
+fn profile_id(profile: &LlmProfile) -> Option<&str> {
+    if profile.is_empty() || profile.id.is_empty() {
+        None
+    } else {
+        Some(profile.id.as_str())
+    }
+}
+
+fn find_profile<'a>(
+    profiles: &'a [LlmProfile; LLM_PROFILE_COUNT],
+    id: &str,
+) -> Option<&'a LlmProfile> {
+    profiles
+        .iter()
+        .find(|profile| profile_id(profile) == Some(id))
+}
+
+/// Assigns deterministic `p1`, `p2`, … ids to non-empty profiles that do not have one yet, in
+/// slot order, so two windows that load the same file without ids agree. Empty slots stay
+/// without an id so a later fill gets a new one.
+fn ensure_profile_ids(profiles: &mut [LlmProfile; LLM_PROFILE_COUNT]) {
+    for profile in profiles.iter_mut() {
+        if profile.is_empty() {
+            profile.id.clear();
+        }
+    }
+    let mut used: HashSet<String> = profiles
+        .iter()
+        .filter(|profile| !profile.is_empty() && !profile.id.is_empty())
+        .map(|profile| profile.id.clone())
+        .collect();
+    let mut n = 1u32;
+    for profile in profiles.iter_mut() {
+        if profile.is_empty() || !profile.id.is_empty() {
+            continue;
+        }
+        loop {
+            let candidate = format!("p{n}");
+            n += 1;
+            if used.insert(candidate.clone()) {
+                profile.id = candidate;
+                break;
+            }
+        }
+    }
 }
 
 fn thinking_flag(value: &serde_json::Value, url: &str, key: &str) -> bool {
@@ -660,17 +717,20 @@ impl ApiSettings {
                 model: self.model.clone(),
                 key: self.key.clone(),
                 disable_thinking: self.disable_thinking,
+                id: self.llm_id.clone(),
             },
             self.backup_llm[0].clone(),
             self.backup_llm[1].clone(),
         ]
     }
 
-    pub fn set_llm_profiles(&mut self, profiles: [LlmProfile; LLM_PROFILE_COUNT]) {
+    pub fn set_llm_profiles(&mut self, mut profiles: [LlmProfile; LLM_PROFILE_COUNT]) {
+        ensure_profile_ids(&mut profiles);
         self.url = profiles[0].url.clone();
         self.model = profiles[0].model.clone();
         self.key = profiles[0].key.clone();
         self.disable_thinking = profiles[0].disable_thinking;
+        self.llm_id = profiles[0].id.clone();
         self.backup_llm = [profiles[1].clone(), profiles[2].clone()];
     }
 
@@ -696,22 +756,13 @@ impl ApiSettings {
                 loaded[i].model.clear();
             }
             loaded[i].disable_thinking = thinking_flag(item, &loaded[i].url, "disable_thinking");
+            if let Some(id) = item.get("id").and_then(|v| v.as_str()) {
+                loaded[i].id = id.to_owned();
+            }
         }
         loaded[1].key = backup_keys[0].clone();
         loaded[2].key = backup_keys[1].clone();
         self.set_llm_profiles(loaded);
-    }
-
-    /// (url, model) identity of a configured profile. Unused slots do not match each other.
-    fn llm_identity(profile: &LlmProfile) -> Option<(String, String)> {
-        if profile.is_empty() {
-            None
-        } else {
-            Some((
-                profile.url.trim().to_owned(),
-                profile.model.trim().to_owned(),
-            ))
-        }
     }
 
     fn pick_profile_field(cur: &str, orig: &str, on_disk: &str) -> String {
@@ -732,65 +783,132 @@ impl ApiSettings {
             } else {
                 cur.disable_thinking
             },
+            id: if !orig.id.is_empty() {
+                orig.id.clone()
+            } else if !on_disk.id.is_empty() {
+                on_disk.id.clone()
+            } else {
+                cur.id.clone()
+            },
         }
     }
 
-    /// Merge dialog edits with a concurrent save. `url` / `model` / `key` stay together: a key
-    /// typed in one window is applied to the same (url, model) on disk, even if the other window
-    /// reordered the list, instead of being written into a different slot.
+    /// Merge dialog edits with a concurrent save. Membership (add/remove) and order are merged
+    /// separately, and profiles are matched by their stable [`LlmProfile::id`]. Incompatible
+    /// edits (for example both adding more than will fit, or editing a profile the other window
+    /// deleted) return [`LLM_MERGE_CONFLICT`] so the file on disk is left as it was.
     fn merge_llm_profiles(
         base: &[LlmProfile; LLM_PROFILE_COUNT],
         current: &[LlmProfile; LLM_PROFILE_COUNT],
         disk: &[LlmProfile; LLM_PROFILE_COUNT],
-    ) -> [LlmProfile; LLM_PROFILE_COUNT] {
+    ) -> Result<[LlmProfile; LLM_PROFILE_COUNT], &'static str> {
         if current == base {
-            return disk.clone();
+            return Ok(disk.clone());
         }
         if disk == base {
-            return current.clone();
+            return Ok(current.clone());
         }
-        let ids = |profiles: &[LlmProfile; LLM_PROFILE_COUNT]| {
+        let id_of = profile_id;
+        let id_list = |profiles: &[LlmProfile; LLM_PROFILE_COUNT]| {
             [
-                Self::llm_identity(&profiles[0]),
-                Self::llm_identity(&profiles[1]),
-                Self::llm_identity(&profiles[2]),
+                id_of(&profiles[0]).map(str::to_owned),
+                id_of(&profiles[1]).map(str::to_owned),
+                id_of(&profiles[2]).map(str::to_owned),
             ]
         };
-        let this_reordered = ids(current) != ids(base);
-        let mut result = if this_reordered {
-            current.clone()
-        } else {
-            disk.clone()
+        let this_reordered = id_list(current) != id_list(base);
+        let set_of = |profiles: &[LlmProfile; LLM_PROFILE_COUNT]| -> HashSet<String> {
+            profiles
+                .iter()
+                .filter_map(id_of)
+                .map(str::to_owned)
+                .collect()
         };
-        for i in 0..LLM_PROFILE_COUNT {
-            let orig = &base[i];
-            let cur = &current[i];
-            if !this_reordered && cur == orig {
-                continue;
-            }
-            let Some(orig_id) = Self::llm_identity(orig) else {
-                continue;
-            };
-            let disk_prof = disk
-                .iter()
-                .find(|profile| Self::llm_identity(profile).as_ref() == Some(&orig_id));
-            let cur_prof = current
-                .iter()
-                .find(|profile| Self::llm_identity(profile).as_ref() == Some(&orig_id))
-                .unwrap_or(cur);
-            let Some(slot) = result
-                .iter()
-                .position(|profile| Self::llm_identity(profile).as_ref() == Some(&orig_id))
-            else {
-                // The other window replaced this identity; do not attach this window's key to a
-                // different profile.
-                continue;
-            };
-            if let Some(on_disk) = disk_prof {
-                result[slot] = Self::merge_one_profile(cur_prof, orig, on_disk);
+        let base_ids = set_of(base);
+        let current_ids = set_of(current);
+        let disk_ids = set_of(disk);
+        let added_current: HashSet<String> = current_ids.difference(&base_ids).cloned().collect();
+        let deleted_current: HashSet<String> = base_ids.difference(&current_ids).cloned().collect();
+        let added_disk: HashSet<String> = disk_ids.difference(&base_ids).cloned().collect();
+        let deleted_disk: HashSet<String> = base_ids.difference(&disk_ids).cloned().collect();
+
+        // This window changed a profile the other window already removed, or the other window
+        // changed a profile this window removed: keep the saved file and ask the user to reopen.
+        for id in &deleted_disk {
+            if let (Some(orig), Some(cur)) = (find_profile(base, id), find_profile(current, id)) {
+                if cur != orig {
+                    return Err(LLM_MERGE_CONFLICT);
+                }
             }
         }
-        result
+        for id in &deleted_current {
+            if let (Some(orig), Some(on_disk)) = (find_profile(base, id), find_profile(disk, id)) {
+                if on_disk != orig {
+                    return Err(LLM_MERGE_CONFLICT);
+                }
+            }
+        }
+
+        let mut membership = base_ids;
+        membership.extend(added_current);
+        membership.extend(added_disk);
+        for id in deleted_current.iter().chain(deleted_disk.iter()) {
+            membership.remove(id);
+        }
+        if membership.len() > LLM_PROFILE_COUNT {
+            return Err(LLM_MERGE_CONFLICT);
+        }
+
+        let mut order: Vec<String> = if this_reordered {
+            current
+                .iter()
+                .filter_map(id_of)
+                .filter(|id| membership.contains(*id))
+                .map(str::to_owned)
+                .collect()
+        } else {
+            disk.iter()
+                .filter_map(id_of)
+                .filter(|id| membership.contains(*id))
+                .map(str::to_owned)
+                .collect()
+        };
+        for id in disk
+            .iter()
+            .filter_map(id_of)
+            .chain(current.iter().filter_map(id_of))
+        {
+            if membership.contains(id) && !order.iter().any(|have| have == id) {
+                order.push(id.to_owned());
+            }
+        }
+
+        let mut result = [
+            LlmProfile::default(),
+            LlmProfile::default(),
+            LlmProfile::default(),
+        ];
+        for (slot, id) in order.iter().enumerate() {
+            let cur = find_profile(current, id);
+            let orig = find_profile(base, id);
+            let on_disk = find_profile(disk, id);
+            result[slot] = match (cur, orig, on_disk) {
+                (Some(cur), Some(orig), Some(on_disk)) => {
+                    Self::merge_one_profile(cur, orig, on_disk)
+                }
+                (Some(cur), None, Some(on_disk)) => {
+                    if cur != on_disk {
+                        return Err(LLM_MERGE_CONFLICT);
+                    }
+                    cur.clone()
+                }
+                (Some(cur), _, None) => cur.clone(),
+                (None, _, Some(on_disk)) => on_disk.clone(),
+                _ => continue,
+            };
+            result[slot].id = id.clone();
+        }
+        Ok(result)
     }
 
     pub fn save(&self, dir: &Path, sealer: &dyn Sealer) -> std::io::Result<()> {
@@ -823,7 +941,7 @@ impl ApiSettings {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => serde_json::Value::Null,
             Err(e) => return Err(e),
         };
-        let merged = if old.is_object() {
+        let mut merged = if old.is_object() {
             if let Some(base) = base {
                 let disk = Self::from_json_value(Some(&old), dir, sealer);
                 if disk.unknown_engine && !base.unknown_engine {
@@ -840,7 +958,8 @@ impl ApiSettings {
                     &base.llm_profiles(),
                     &self.llm_profiles(),
                     &disk.llm_profiles(),
-                );
+                )
+                .map_err(std::io::Error::other)?;
                 Self {
                     engine: if self.engine == base.engine && !disk.unknown_engine {
                         disk.engine
@@ -856,6 +975,7 @@ impl ApiSettings {
                     model: profiles[0].model.clone(),
                     key: profiles[0].key.clone(),
                     disable_thinking: profiles[0].disable_thinking,
+                    llm_id: profiles[0].id.clone(),
                     backup_llm: [profiles[1].clone(), profiles[2].clone()],
                     style: if self.style == base.style {
                         disk.style
@@ -876,7 +996,8 @@ impl ApiSettings {
                         && self.google_key == base.google_key
                         && self.azure_key == base.azure_key
                         && self.deepl_key == base.deepl_key
-                        && self.backup_llm == base.backup_llm,
+                        && self.backup_llm[0].key == base.backup_llm[0].key
+                        && self.backup_llm[1].key == base.backup_llm[1].key,
                     settings_broken: false,
                     unknown_engine: false,
                 }
@@ -886,6 +1007,11 @@ impl ApiSettings {
         } else {
             self.clone()
         };
+        {
+            let mut profiles = merged.llm_profiles();
+            ensure_profile_ids(&mut profiles);
+            merged.set_llm_profiles(profiles);
+        }
         let keys = serde_json::to_vec(&[
             merged.key.as_str(),
             merged.google_key.trim(),
@@ -937,6 +1063,7 @@ impl ApiSettings {
                         "原密钥暂时无法解密，已保留原设置；请恢复密钥后再更改密钥或 API 地址",
                     ));
                 }
+                merged.keys_unreadable = true;
                 blob.clone()
             }
             _ => serde_json::to_value(
@@ -983,11 +1110,15 @@ impl ApiSettings {
                     .llm_profiles()
                     .into_iter()
                     .map(|profile| {
-                        serde_json::json!({
+                        let mut value = serde_json::json!({
                             "url": profile.url,
                             "model": profile.model,
                             "disable_thinking": profile.disable_thinking,
-                        })
+                        });
+                        if !profile.id.is_empty() {
+                            value["id"] = serde_json::Value::String(profile.id);
+                        }
+                        value
                     })
                     .collect(),
             ),
@@ -1331,6 +1462,7 @@ mod tests {
             model: "m".into(),
             key: "secret".into(),
             disable_thinking: false,
+            llm_id: String::new(),
             backup_llm: Default::default(),
             style: TranslationStyle::Academic,
             custom: "x".into(),
@@ -1342,6 +1474,11 @@ mod tests {
             settings_broken: false,
             unknown_engine: false,
         };
+        let mut settings = settings;
+        {
+            let profiles = settings.llm_profiles();
+            settings.set_llm_profiles(profiles);
+        }
         settings.save(&dir, &Xor).unwrap();
         let json = std::fs::read_to_string(dir.join(SETTINGS_FILE)).unwrap();
         assert!(!json.contains("secret") && json.contains("academic"));
@@ -1521,14 +1658,20 @@ mod tests {
                 model: "model-b".into(),
                 key: "key-b".into(),
                 disable_thinking: false,
+                id: String::new(),
             },
             LlmProfile {
                 url: "https://third.example/v1".into(),
                 model: "model-c".into(),
                 key: "key-c".into(),
                 disable_thinking: true,
+                id: String::new(),
             },
         ];
+        {
+            let profiles = settings.llm_profiles();
+            settings.set_llm_profiles(profiles);
+        }
         settings.save(&dir, &sealer).unwrap();
         let json = std::fs::read_to_string(dir.join(SETTINGS_FILE)).unwrap();
         assert!(!json.contains("key-a") && !json.contains("key-b") && !json.contains("key-c"));
@@ -1605,6 +1748,7 @@ mod tests {
             model: model.to_owned(),
             key: key.to_owned(),
             disable_thinking: false,
+            id: String::new(),
         }
     }
 
@@ -1783,5 +1927,154 @@ mod tests {
             assert_eq!(sealed_keys_value(&dir), ciphertext);
             let _ = std::fs::remove_dir_all(&dir);
         }
+    }
+
+    #[test]
+    fn merge_keeps_a_model_added_in_the_other_window_when_reordering() {
+        let (dir, sealer) = xor_dir("merge-add-c");
+        let mut base = ApiSettings {
+            engine: Engine::Llm,
+            ..ApiSettings::default()
+        };
+        base.set_llm_profiles([
+            sample_profile("https://a.example/v1", "model-a", "test-key-a"),
+            sample_profile("https://b.example/v1", "model-b", "test-key-b"),
+            LlmProfile::default(),
+        ]);
+        base.save(&dir, &sealer).unwrap();
+        let base = ApiSettings::load(&dir, &sealer);
+
+        let mut window1 = base.clone();
+        let mut profiles = window1.llm_profiles();
+        profiles[2] = sample_profile("https://c.example/v1", "model-c", "test-key-c");
+        window1.set_llm_profiles(profiles);
+        window1.save_merged(Some(&base), &dir, &sealer).unwrap();
+
+        let mut window2 = base.clone();
+        let mut profiles = window2.llm_profiles();
+        profiles.swap(0, 1);
+        window2.set_llm_profiles(profiles);
+        let saved = window2.save_merged(Some(&base), &dir, &sealer).unwrap();
+        let loaded = ApiSettings::load(&dir, &sealer);
+        assert_eq!(saved, loaded);
+        let models: Vec<_> = loaded.llm_profiles().into_iter().map(|p| p.model).collect();
+        assert_eq!(models, ["model-b", "model-a", "model-c"]);
+        let keys: Vec<_> = loaded.llm_profiles().into_iter().map(|p| p.key).collect();
+        let expected = ["test-key-b", "test-key-a", "test-key-c"];
+        assert!(
+            keys == expected,
+            "reordering dropped or mixed keys after the other window added a model"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn merge_keeps_a_deletion_when_the_other_window_reorders() {
+        let (dir, sealer) = xor_dir("merge-del-b");
+        let mut base = ApiSettings {
+            engine: Engine::Llm,
+            ..ApiSettings::default()
+        };
+        base.set_llm_profiles([
+            sample_profile("https://a.example/v1", "model-a", "test-key-a"),
+            sample_profile("https://b.example/v1", "model-b", "test-key-b"),
+            LlmProfile::default(),
+        ]);
+        base.save(&dir, &sealer).unwrap();
+        let base = ApiSettings::load(&dir, &sealer);
+
+        let mut window1 = base.clone();
+        let mut profiles = window1.llm_profiles();
+        profiles[1] = LlmProfile::default();
+        window1.set_llm_profiles(profiles);
+        window1.save_merged(Some(&base), &dir, &sealer).unwrap();
+
+        let mut window2 = base.clone();
+        let mut profiles = window2.llm_profiles();
+        profiles.swap(0, 1);
+        window2.set_llm_profiles(profiles);
+        let saved = window2.save_merged(Some(&base), &dir, &sealer).unwrap();
+        let loaded = ApiSettings::load(&dir, &sealer);
+        assert_eq!(saved, loaded);
+        let models: Vec<_> = loaded
+            .llm_profiles()
+            .into_iter()
+            .filter(|p| !p.is_empty())
+            .map(|p| p.model)
+            .collect();
+        assert_eq!(models, ["model-a"]);
+        assert!(
+            loaded.llm_profiles().iter().all(|p| p.key != "test-key-b"),
+            "a stale reorder restored the deleted profile"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn concurrent_edits_to_two_accounts_on_the_same_model_keep_both_keys() {
+        let (dir, sealer) = xor_dir("merge-same-model");
+        let mut base = ApiSettings {
+            engine: Engine::Llm,
+            ..ApiSettings::default()
+        };
+        base.set_llm_profiles([
+            sample_profile("https://api.example/v1", "shared-model", "test-key-1"),
+            sample_profile("https://api.example/v1", "shared-model", "test-key-2"),
+            LlmProfile::default(),
+        ]);
+        base.save(&dir, &sealer).unwrap();
+        let base = ApiSettings::load(&dir, &sealer);
+
+        let mut window1 = base.clone();
+        window1.key = "test-key-1-new".into();
+        window1.save_merged(Some(&base), &dir, &sealer).unwrap();
+
+        let mut window2 = base.clone();
+        window2.backup_llm[0].key = "test-key-2-new".into();
+        let saved = window2.save_merged(Some(&base), &dir, &sealer).unwrap();
+        let loaded = ApiSettings::load(&dir, &sealer);
+        assert_eq!(saved, loaded);
+        let keys: Vec<_> = loaded
+            .llm_profiles()
+            .into_iter()
+            .take(2)
+            .map(|p| p.key)
+            .collect();
+        let expected = ["test-key-1-new", "test-key-2-new"];
+        assert!(
+            keys == expected,
+            "an edit to the second account was applied to the first, or dropped"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn decrypt_failure_toggling_thinking_keeps_keys_unreadable_and_blocks_translate() {
+        let (dir, sealer) = xor_dir("decrypt-toggle-think");
+        let mut original = settings_with_backups();
+        original.engine = Engine::Azure;
+        original.azure_key = "test-azure-key".into();
+        original.allow_fallback = false;
+        original.save(&dir, &sealer).unwrap();
+        let ciphertext = sealed_keys_value(&dir);
+
+        let base = ApiSettings::load(&dir, &LockedSealer);
+        assert!(base.keys_unreadable);
+        let mut draft = base.clone();
+        draft.backup_llm[0].disable_thinking = !draft.backup_llm[0].disable_thinking;
+        let saved = draft.save_merged(Some(&base), &dir, &LockedSealer).unwrap();
+        assert!(
+            saved.keys_unreadable,
+            "toggling only 关闭思考 cleared keys_unreadable"
+        );
+        assert_eq!(sealed_keys_value(&dir), ciphertext);
+        assert!(saved.check_key_access().is_err());
+        let outcome = crate::translate::translate(&saved, "你好");
+        assert!(outcome.result.is_err());
+        assert!(
+            outcome.attempts.is_empty(),
+            "translation made a network attempt with unreadable keys"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

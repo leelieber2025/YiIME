@@ -61,4 +61,7 @@ else
     productbuild --package "$out/YiIME-component.pkg" "dist/YiIME-$version-macos-beta.pkg"
 fi
 rm "$out/YiIME-component.pkg"
-ls -l "dist/YiIME-$version-macos-beta.pkg"
+pkg="dist/YiIME-$version-macos-beta.pkg"
+printf '%s
+' "$pkg" > dist/macos-pkg-path.txt
+ls -l "$pkg"

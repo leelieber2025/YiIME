@@ -5,8 +5,33 @@
 //! Supported: Sogou Pinyin text exports (`'ni'hao 你好`), QQ Pinyin text exports
 //! (`ni'hao 你好 1`), Rime-style tables (`你好\tni hao\t1`), and Sogou cell dictionaries (.scel).
 
-/// One imported word: (word, pinyin code).
-pub type ImportedWord = (String, String);
+/// One imported word: the surface form, the pinyin code (no separators), and space-separated
+/// syllables when the source spelled them out.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ImportedWord {
+    pub word: String,
+    pub code: String,
+    pub syllables: String,
+}
+
+fn imported(
+    word: impl Into<String>,
+    code: impl Into<String>,
+    syllables: impl Into<String>,
+) -> ImportedWord {
+    ImportedWord {
+        word: word.into(),
+        code: code.into(),
+        syllables: syllables.into(),
+    }
+}
+
+/// Words parsed from a text export, plus how many non-empty, non-comment lines did not yield a word.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ImportResult {
+    pub words: Vec<ImportedWord>,
+    pub skipped: usize,
+}
 
 fn is_han(ch: char) -> bool {
     matches!(ch as u32, 0x3400..=0x4DBF | 0x4E00..=0x9FFF | 0xF900..=0xFAFF | 0x20000..=0x3FFFF)
@@ -29,47 +54,88 @@ fn pinyin_code(spelling: &str) -> Option<String> {
     .then_some(code)
 }
 
+/// Space-separated syllables from an exported spelling (`ni'hao`, `ni hao`).
+fn pinyin_syllables(spelling: &str) -> String {
+    spelling
+        .split(['\'', ' ', '-'])
+        .map(|part| {
+            part.chars()
+                .map(|ch| match ch {
+                    'ü' | 'Ü' => 'v',
+                    ch => ch.to_ascii_lowercase(),
+                })
+                .collect::<String>()
+        })
+        .filter(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_lowercase()))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 /// Words from a text export: per line, one Chinese word and its pinyin (in either order,
 /// separated by spaces, tabs or `,`); counts and comments are ignored, lines without both are
 /// skipped. A UTF-16 export (as Sogou writes) must be decoded first, see [`decode_text`].
 pub fn parse_text_export(text: &str) -> Vec<ImportedWord> {
+    parse_text_export_report(text).words
+}
+
+/// Like [`parse_text_export`], and counts skipped entry lines.
+pub fn parse_text_export_report(text: &str) -> ImportResult {
     let mut words = Vec::new();
+    let mut skipped = 0;
     for line in text.lines() {
         let line = line.split_once('#').map_or(line, |(body, _)| body);
         let line = line.trim_start_matches('\u{feff}').trim();
         if line.is_empty() || line.starts_with('#') || line.starts_with(';') {
             continue;
         }
-        let fields: Vec<&str> = line
-            .split(['\t', ',', '，'])
-            .flat_map(|field| {
-                // Space separates word from pinyin in Sogou/QQ exports, but also syllables in
-                // Rime tables: keep a run of pinyin syllables together.
-                let field = field.trim();
-                if field.chars().any(is_han) {
-                    field.split(' ').collect::<Vec<_>>()
-                } else {
-                    vec![field]
-                }
-            })
-            .filter(|field| !field.is_empty())
-            .collect();
-        let word = fields
-            .iter()
-            .find(|field| field.chars().all(is_han))
-            .map(|word| word.to_string());
-        let spelling = fields
-            .iter()
-            .filter(|field| field.chars().any(|ch| ch.is_ascii_alphabetic()))
-            .copied()
-            .collect::<Vec<_>>()
-            .join(" ");
-        let code = pinyin_code(&spelling);
-        if let (Some(word), Some(code)) = (word, code) {
-            words.push((word, code));
+        if let Some(word) = parse_export_line(line) {
+            words.push(word);
+        } else {
+            skipped += 1;
         }
     }
-    words
+    ImportResult { words, skipped }
+}
+
+fn parse_export_line(line: &str) -> Option<ImportedWord> {
+    // Tab-separated tables (Rime): first column is the word, including mixed Chinese-Latin
+    // entries such as 维生素C, second column is the pinyin.
+    if line.contains('\t') {
+        let mut cols = line.split('\t');
+        let word = cols.next()?.trim();
+        let spelling = cols.next().unwrap_or("").trim();
+        if word.is_empty() || !word.chars().any(is_han) {
+            return None;
+        }
+        let code = pinyin_code(spelling)?;
+        return Some(imported(word, code, pinyin_syllables(spelling)));
+    }
+    let fields: Vec<&str> = line
+        .split([',', '，'])
+        .flat_map(|field| {
+            // Space separates word from pinyin in Sogou/QQ exports, but also syllables in
+            // Rime tables: keep a run of pinyin syllables together.
+            let field = field.trim();
+            if field.chars().any(is_han) {
+                field.split(' ').collect::<Vec<_>>()
+            } else {
+                vec![field]
+            }
+        })
+        .filter(|field| !field.is_empty())
+        .collect();
+    let word = fields
+        .iter()
+        .find(|field| field.chars().all(is_han))
+        .map(|word| word.to_string())?;
+    let spelling = fields
+        .iter()
+        .filter(|field| field.chars().any(|ch| ch.is_ascii_alphabetic()))
+        .copied()
+        .collect::<Vec<_>>()
+        .join(" ");
+    let code = pinyin_code(&spelling)?;
+    Some(imported(word, code, pinyin_syllables(&spelling)))
 }
 
 /// Decodes an exported text file: UTF-16 (LE/BE with BOM, as Sogou exports), UTF-8 or GB18030
@@ -153,14 +219,17 @@ pub fn parse_scel(bytes: &[u8]) -> Result<Vec<ImportedWord>, &'static str> {
         }
         at += 4;
         bytes.get(at..at + pinyin_len).ok_or("词库文件不完整")?;
-        let mut code = String::new();
+        let mut spelling = String::new();
         for slot in 0..pinyin_len / 2 {
             let index = u16_at(at + slot * 2)?;
             let syl = syllables
                 .get(index)
                 .and_then(|s| s.as_deref())
                 .ok_or("拼音索引越界")?;
-            code.push_str(syl);
+            if !spelling.is_empty() {
+                spelling.push(' ');
+            }
+            spelling.push_str(syl);
         }
         at += pinyin_len;
         for _ in 0..same {
@@ -175,8 +244,8 @@ pub fn parse_scel(bytes: &[u8]) -> Result<Vec<ImportedWord>, &'static str> {
             if word.is_empty() || !word.chars().all(is_han) {
                 continue;
             }
-            if let Some(code) = pinyin_code(&code) {
-                words.push((word, code));
+            if let Some(code) = pinyin_code(&spelling) {
+                words.push(imported(word, code, pinyin_syllables(&spelling)));
             }
         }
     }
@@ -187,16 +256,17 @@ pub fn parse_scel(bytes: &[u8]) -> Result<Vec<ImportedWord>, &'static str> {
 }
 
 /// Imports a file's bytes (.scel by its header, otherwise a text export).
-pub fn import_words(bytes: &[u8]) -> Result<Vec<ImportedWord>, &'static str> {
+pub fn import_words(bytes: &[u8]) -> Result<ImportResult, &'static str> {
     if bytes.len() >= 8 && bytes[4..8] == [0x44, 0x43, 0x53, 0x01] {
-        return parse_scel(bytes);
+        let words = parse_scel(bytes)?;
+        return Ok(ImportResult { words, skipped: 0 });
     }
     let text = decode_text(bytes).ok_or("无法识别文件编码（请另存为 UTF-8 或 UTF-16）")?;
-    let words = parse_text_export(&text);
-    if words.is_empty() {
+    let result = parse_text_export_report(&text);
+    if result.words.is_empty() {
         return Err("文件里没有找到「词 拼音」格式的词条");
     }
-    Ok(words)
+    Ok(result)
 }
 
 /// Appends imported words to the user words file contents, skipping pairs already there.
@@ -218,9 +288,16 @@ pub fn merge_user_words(existing: &str, words: &[ImportedWord]) -> (String, usiz
         contents.push_str("\r\n");
     }
     let mut added = 0;
-    for (word, code) in words {
-        if seen.insert((word.clone(), code.clone())) {
-            contents.push_str(&format!("{word} {code}\r\n"));
+    for word in words {
+        if seen.insert((word.word.clone(), word.code.clone())) {
+            if word.syllables.is_empty() {
+                contents.push_str(&format!("{} {}\r\n", word.word, word.code));
+            } else {
+                contents.push_str(&format!(
+                    "{} {} {}\r\n",
+                    word.word, word.code, word.syllables
+                ));
+            }
             added += 1;
         }
     }
@@ -249,15 +326,22 @@ mod tests {
     fn pairs(words: &[(&str, &str)]) -> Vec<ImportedWord> {
         words
             .iter()
-            .map(|(word, code)| (word.to_string(), code.to_string()))
+            .map(|(word, code)| imported(*word, *code, ""))
+            .collect()
+    }
+
+    fn codes(words: &[ImportedWord]) -> Vec<(String, String)> {
+        words
+            .iter()
+            .map(|word| (word.word.clone(), word.code.clone()))
             .collect()
     }
 
     #[test]
     fn trailing_comment_and_truncated_utf16() {
         assert_eq!(
-            parse_text_export("你好\tni hao\t12 # imported"),
-            pairs(&[("你好", "nihao")])
+            codes(&parse_text_export("你好\tni hao\t12 # imported")),
+            codes(&pairs(&[("你好", "nihao")]))
         );
         assert!(decode_text(&[0xff, 0xfe, 0x41]).is_none());
     }
@@ -265,19 +349,36 @@ mod tests {
     #[test]
     fn sogou_qq_and_rime_text_exports() {
         assert_eq!(
-            parse_text_export("ni hao 你好"),
-            pairs(&[("你好", "nihao")])
+            codes(&parse_text_export("ni hao 你好")),
+            codes(&pairs(&[("你好", "nihao")]))
         );
         assert!(pinyin_code(&"a".repeat(crate::MAX_CODE_LEN + 1)).is_none());
         let sogou = "'ni'hao 你好\r\n'lü'xing 旅行\r\n";
         assert_eq!(
-            parse_text_export(sogou),
-            pairs(&[("你好", "nihao"), ("旅行", "lvxing")])
+            codes(&parse_text_export(sogou)),
+            codes(&pairs(&[("你好", "nihao"), ("旅行", "lvxing")]))
         );
         let qq = "# QQ\nzhong'guo 中国 12\nbad line\n";
-        assert_eq!(parse_text_export(qq), pairs(&[("中国", "zhongguo")]));
+        assert_eq!(
+            codes(&parse_text_export(qq)),
+            codes(&pairs(&[("中国", "zhongguo")]))
+        );
         let rime = "输入法\tshu ru fa\t100\n";
-        assert_eq!(parse_text_export(rime), pairs(&[("输入法", "shurufa")]));
+        assert_eq!(
+            codes(&parse_text_export(rime)),
+            codes(&pairs(&[("输入法", "shurufa")]))
+        );
+        let mixed =
+            parse_text_export_report("你好\tni hao\n维生素C\twei sheng su c\nC++\tc plus plus\n");
+        assert_eq!(
+            codes(&mixed.words),
+            codes(&pairs(&[("你好", "nihao"), ("维生素C", "weishengsuc")]))
+        );
+        assert_eq!(mixed.skipped, 1);
+        assert_eq!(
+            parse_text_export_report("你好\tni hao\nbad line\n").skipped,
+            1
+        );
     }
 
     #[test]
@@ -286,7 +387,10 @@ mod tests {
         for unit in "'ni'hao 你好".encode_utf16() {
             bytes.extend(unit.to_le_bytes());
         }
-        assert_eq!(import_words(&bytes).unwrap(), pairs(&[("你好", "nihao")]));
+        assert_eq!(
+            codes(&import_words(&bytes).unwrap().words),
+            codes(&pairs(&[("你好", "nihao")]))
+        );
         assert!(import_words(b"hello world").is_err());
     }
 
@@ -322,8 +426,12 @@ mod tests {
         bytes.extend([10, 0]);
         bytes.extend([0; 10]);
         assert_eq!(
-            import_words(&bytes).unwrap(),
-            pairs(&[("你好", "nihao"), ("拟好", "nihao"), ("绿", "lv")])
+            codes(&import_words(&bytes).unwrap().words),
+            codes(&pairs(&[
+                ("你好", "nihao"),
+                ("拟好", "nihao"),
+                ("绿", "lv")
+            ]))
         );
         assert!(parse_scel(&bytes[..bytes.len() - 1]).is_err());
         assert!(parse_scel(&bytes[..SCEL_WORDS + 6]).is_err());
@@ -355,7 +463,7 @@ mod tests {
             .map(|word| {
                 let path = path.clone();
                 let word = word.to_string();
-                std::thread::spawn(move || import_into(&path, &[(word, "ci".into())]).unwrap())
+                std::thread::spawn(move || import_into(&path, &[imported(word, "ci", "")]).unwrap())
             })
             .collect();
         for handle in handles {

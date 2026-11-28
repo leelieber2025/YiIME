@@ -120,12 +120,27 @@ impl<'a> History<'a> {
     /// Records a committed translation (blank text is skipped). A repeated sentence keeps only its
     /// newest entry; the oldest entries are dropped past the cap.
     pub fn remember(&self, chinese: &str, english: &str, time: String) -> bool {
+        self.remember_if(chinese, english, time, || true)
+    }
+
+    /// Like [`Self::remember`], but after the history file lock is taken `still_enabled` is
+    /// checked again so a concurrent "disable and clear" is not overwritten.
+    pub fn remember_if(
+        &self,
+        chinese: &str,
+        english: &str,
+        time: String,
+        still_enabled: impl Fn() -> bool,
+    ) -> bool {
         if chinese.trim().is_empty() {
             return false;
         }
         let Ok(_lock) = crate::storage::lock(&self.path) else {
             return false;
         };
+        if !still_enabled() {
+            return false;
+        }
         let Some(mut entries) = self.try_load() else {
             return false;
         };
@@ -209,6 +224,41 @@ mod tests {
         assert_eq!(std::fs::read(&history.path).unwrap(), malformed);
         assert!(history.clear());
         assert_eq!(history.try_load(), Some(Vec::new()));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn remember_does_not_recreate_the_file_after_history_is_disabled() {
+        let dir =
+            std::env::temp_dir().join(format!("yiime-history-disable-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let history = History::new(dir.join(HISTORY_FILE), &PlainSealer);
+        assert!(history.remember("你好", "Hello", "t1".into()));
+        assert!(history.path.exists());
+
+        let enabled = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
+        let start = std::sync::Arc::new(std::sync::Barrier::new(2));
+        let writer = {
+            let history_path = history.path.clone();
+            let enabled = enabled.clone();
+            let start = start.clone();
+            std::thread::spawn(move || {
+                let history = History::new(history_path, &PlainSealer);
+                start.wait();
+                history.remember_if("新句", "New", "t2".into(), || {
+                    enabled.load(std::sync::atomic::Ordering::SeqCst)
+                })
+            })
+        };
+        enabled.store(false, std::sync::atomic::Ordering::SeqCst);
+        assert!(history.clear());
+        start.wait();
+        assert!(!writer.join().unwrap());
+        assert!(
+            !history.path.exists(),
+            "a late write recreated history after it was cleared"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

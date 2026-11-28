@@ -99,7 +99,7 @@ fn import_converts_exports_into_user_words() {
     assert!(output.status.success());
     assert_eq!(
         std::fs::read_to_string(&target).unwrap(),
-        "你好 nihao\n中国 zhongguo\r\n"
+        "你好 nihao\n中国 zhongguo zhong guo\r\n"
     );
     let output = std::process::Command::new(env!("CARGO_BIN_EXE_yiime"))
         .args(["query", "--no-words", "--shuangpin", "xiaohe", "vsgo"])

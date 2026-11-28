@@ -104,6 +104,10 @@ impl Ime {
             }
             return false;
         }
+        // AppKit private-use function keys (Home, End, Page Up/Down, forward delete, …).
+        if ('\u{F700}'..='\u{F8FF}').contains(&ch) {
+            return self.active();
+        }
         if ch == '\u{8}' {
             if self.composer.is_composing() {
                 let mut code = self.composer.code.clone();
@@ -131,9 +135,9 @@ impl Ime {
                 return true;
             }
             if ch == '\'' && selection.is_none() {
-                let mut code = self.composer.code.clone();
-                if code.len() < yiime_core::MAX_CODE_LEN {
-                    code.push(ch);
+                if let Some(code) =
+                    yiime_core::with_separator(&self.composer.code, yiime_core::MAX_CODE_LEN)
+                {
                     self.set_code(code);
                 }
                 return true;
@@ -624,6 +628,9 @@ mod tests {
         typed(&mut ime, "xi'");
         assert_eq!(ime.code(), "xi'");
         let mut ime = Ime::default();
+        typed(&mut ime, "xi''an");
+        assert_eq!(ime.code(), "xi'an");
+        let mut ime = Ime::default();
         typed(&mut ime, "a");
         ime.shift_tap();
         ime.key('\u{8}');
@@ -631,6 +638,24 @@ mod tests {
         ime.draft.insert("版本3");
         typed(&mut ime, ".5");
         assert_eq!(ime.draft(), "版本3.5");
+    }
+    #[test]
+    fn function_keys_are_not_inserted_into_the_draft() {
+        let mut ime = Ime::default();
+        assert!(!ime.key('\u{F728}'));
+        typed(&mut ime, "ni");
+        let code = ime.code().to_owned();
+        let draft = ime.draft().to_owned();
+        assert!(!code.is_empty());
+        assert!(ime.key('\u{F728}'));
+        assert!(!ime.draft().contains('\u{F728}'));
+        assert_eq!(ime.code(), code);
+        assert_eq!(ime.draft(), draft);
+        for ch in ['\u{F729}', '\u{F72B}', '\u{F72C}', '\u{F72D}'] {
+            assert!(ime.key(ch), "{ch:?}");
+            assert!(!ime.draft().contains(ch));
+            assert_eq!(ime.code(), code);
+        }
     }
     #[test]
     fn ffi_round_trip() {
