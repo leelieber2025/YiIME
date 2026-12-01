@@ -76,7 +76,7 @@ pub mod ui {
     use crate::dict::{MixedInput, Source};
     use crate::engine::{
         LetterAction, LetterRules, char_of_word, classify_letter, edit_code, paging_direction_vk,
-        selection_index, shown_candidate,
+        selection_index, shown_candidate, shuangpin_complete_and_pending,
     };
     use crate::keys::{
         KeyAction, KeyContext, classify_char, semicolon_is_code, shuangpin_selection,
@@ -106,13 +106,9 @@ pub mod ui {
         shuangpin: Option<Shuangpin>,
     ) -> Vec<DisplayCandidate> {
         let pinyin_first = pinyin_first || shuangpin.is_some();
-        let pending = match shuangpin {
-            Some(_) if code.replace('\'', "").len() % 2 == 1 => code.chars().last(),
-            _ => None,
-        };
-        let complete_keys = match shuangpin {
-            Some(_) => &code[..code.len() - pending.map_or(0, char::len_utf8)],
-            None => code,
+        let (complete_keys, pending) = match shuangpin {
+            Some(_) => shuangpin_complete_and_pending(code),
+            None => (code, None),
         };
         let lookup = match shuangpin {
             _ if code.is_empty() => None,
@@ -427,6 +423,10 @@ pub mod ui {
         matches!(key, 0x21..=0x28 | 0x2E)
     }
 
+    fn page_is_current(page_code: Option<&str>, code: &str) -> bool {
+        page_code.is_none_or(|shown| shown == code)
+    }
+
     /// Commits a whole code by taking the first candidate segment by segment, raw letters for a
     /// segment with none (same as [`crate::Composer::flush_all`] in the draft box).
     /// Punctuation commits the highlighted candidate on the current page, then any unconsumed
@@ -623,7 +623,7 @@ pub mod ui {
                 page_code,
             } = input;
             let Some(code) = self.code(context).map(str::to_owned) else {
-                if !(0x41..=0x5a).contains(&key) {
+                if !(0x41..=0x5a).contains(&key) || shift || caps_lock {
                     return InlineKeyOutcome::NotHandled;
                 }
                 let ch = (key as u8 as char).to_ascii_lowercase().to_string();
@@ -640,9 +640,15 @@ pub mod ui {
                     };
                     match classify_letter(typed, caps_lock, true) {
                         Some(LetterAction::Raw { flush_first: true }) => {
-                            let out = format!("{code}{typed}");
+                            let committed =
+                                flush_visible(&code, page_code, &mut choice_at, first_for);
+                            let letter = if shift ^ caps_lock {
+                                base.to_ascii_uppercase()
+                            } else {
+                                base
+                            };
                             self.active = None;
-                            InlineKeyOutcome::Finish(out)
+                            InlineKeyOutcome::Finish(format!("{committed}{letter}"))
                         }
                         Some(LetterAction::Compose(c)) => self.compose_letter(
                             context, &code, c, wubi, page_code, choice_at, first_for,
@@ -662,6 +668,7 @@ pub mod ui {
                         key,
                         shift,
                         comma_period_paging,
+                        page_code,
                         &mut choice_at,
                     ) {
                         return outcome;
@@ -674,6 +681,7 @@ pub mod ui {
                         shuangpin,
                         semicolon_select,
                         select_input.or(wubi.map(|(input, _)| input)),
+                        page_code,
                         &mut choice_at,
                     ) {
                         return outcome;
@@ -684,6 +692,7 @@ pub mod ui {
                         key,
                         shift,
                         bracket_char_pick,
+                        page_code,
                         &mut choice_at,
                     ) {
                         return outcome;
@@ -750,6 +759,7 @@ pub mod ui {
 
         /// Space, digits, Enter, Esc, Backspace and the character paging keys. The decision is
         /// [`classify_char`], the same function the draft box uses.
+        #[allow(clippy::too_many_arguments)]
         fn box_key(
             &mut self,
             context: &C,
@@ -757,6 +767,7 @@ pub mod ui {
             key: usize,
             shift: bool,
             comma_period_paging: bool,
+            page_code: Option<&str>,
             choice_at: &mut impl FnMut(usize) -> Option<(String, String)>,
         ) -> Option<InlineKeyOutcome> {
             let ch = match key {
@@ -801,16 +812,25 @@ pub mod ui {
                     InlineKeyOutcome::Finish(code.to_owned())
                 }
                 KeyAction::PickFirstOrRaw => {
-                    if let Some((text, rest)) = choice_at(0) {
-                        self.apply_choice(context, text, rest)
+                    if page_is_current(page_code, code) {
+                        if let Some((text, rest)) = choice_at(0) {
+                            self.apply_choice(context, text, rest)
+                        } else {
+                            self.active = None;
+                            InlineKeyOutcome::Finish(code.to_owned())
+                        }
                     } else {
                         self.active = None;
                         InlineKeyOutcome::Finish(code.to_owned())
                     }
                 }
                 KeyAction::Pick(index) => {
-                    if let Some((text, rest)) = choice_at(index) {
-                        self.apply_choice(context, text, rest)
+                    if page_is_current(page_code, code) {
+                        if let Some((text, rest)) = choice_at(index) {
+                            self.apply_choice(context, text, rest)
+                        } else {
+                            InlineKeyOutcome::Swallow
+                        }
                     } else {
                         InlineKeyOutcome::Swallow
                     }
@@ -833,6 +853,7 @@ pub mod ui {
             shuangpin: Option<Shuangpin>,
             semicolon_select: bool,
             input: Option<&MixedInput>,
+            page_code: Option<&str>,
             choice_at: &mut impl FnMut(usize) -> Option<(String, String)>,
         ) -> Option<InlineKeyOutcome> {
             let ch = match (key, shift) {
@@ -850,11 +871,16 @@ pub mod ui {
                 None
             };
             if let Some(index) = selection {
-                if let Some((text, rest)) = choice_at(index) {
-                    return Some(self.apply_choice(context, text, rest));
+                if page_is_current(page_code, code) {
+                    if let Some((text, rest)) = choice_at(index) {
+                        return Some(self.apply_choice(context, text, rest));
+                    }
                 }
             }
             if ch == '\'' {
+                if shuangpin.is_some() {
+                    return Some(InlineKeyOutcome::Swallow);
+                }
                 return Some(match with_separator(code, MAX_CODE_LEN) {
                     Some(next) => {
                         self.active = Some((context.clone(), next.clone()));
@@ -868,16 +894,18 @@ pub mod ui {
 
         /// `[` `]` take the first or last character of the highlighted candidate. A single
         /// character, or the switch being off, leaves the key to ordinary punctuation.
+        #[allow(clippy::too_many_arguments)]
         fn bracket_key(
             &mut self,
             context: &C,
-            _code: &str,
+            code: &str,
             key: usize,
             shift: bool,
             bracket_char_pick: bool,
+            page_code: Option<&str>,
             choice_at: &mut impl FnMut(usize) -> Option<(String, String)>,
         ) -> Option<InlineKeyOutcome> {
-            if shift || !bracket_char_pick {
+            if shift || !bracket_char_pick || !page_is_current(page_code, code) {
                 return None;
             }
             let last = match key {
@@ -1787,5 +1815,88 @@ mod ui_tests {
         assert!(view.code.is_empty());
         assert_eq!(view.page, 0);
         assert!(view.rows.is_empty());
+    }
+
+    #[test]
+    fn shift_letter_flushes_visible_candidate_and_idle_shift_is_passed() {
+        let ctx = 1u8;
+        let mut logic = LogicalInline::default();
+        assert_eq!(
+            logic.handle_key(&ctx, b'A' as usize, true, false, true, None, |_| None),
+            InlineKeyOutcome::NotHandled
+        );
+        assert_eq!(
+            logic.handle_key(&ctx, b'A' as usize, false, true, true, None, |_| None),
+            InlineKeyOutcome::NotHandled
+        );
+
+        logic.sync_from_composition(&ctx, "an");
+        let mut key = sample_key(b'A' as usize);
+        key.shift = true;
+        key.page_code = Some("an");
+        assert_eq!(
+            logic.handle_key_with(&ctx, key, |_| Some(("你".into(), String::new())), &|code| {
+                (code == "an").then_some(("你".into(), String::new()))
+            },),
+            InlineKeyOutcome::Finish("你A".into())
+        );
+        assert!(!logic.active());
+
+        logic.sync_from_composition(&ctx, "an");
+        let mut caps = sample_key(b'A' as usize);
+        caps.caps_lock = true;
+        caps.page_code = Some("an");
+        assert_eq!(
+            logic.handle_key_with(&ctx, caps, |_| Some(("你".into(), String::new())), &|_| {
+                Some(("你".into(), String::new()))
+            },),
+            InlineKeyOutcome::Finish("你A".into())
+        );
+    }
+
+    #[test]
+    fn space_and_digits_ignore_a_stale_candidate_page() {
+        let ctx = 1u8;
+        let mut logic = LogicalInline::default();
+        logic.sync_from_composition(&ctx, "ni");
+        let mut space = sample_key(0x20);
+        space.page_code = Some("wo");
+        assert_eq!(
+            logic.handle_key_with(
+                &ctx,
+                space,
+                |_| Some(("我".into(), String::new())),
+                &|_| Some(("你".into(), String::new())),
+            ),
+            InlineKeyOutcome::Finish("ni".into())
+        );
+
+        logic.sync_from_composition(&ctx, "ni");
+        let mut digit = sample_key(0x32);
+        digit.page_code = Some("wo");
+        assert_eq!(
+            logic.handle_key_with(
+                &ctx,
+                digit,
+                |_| Some(("我".into(), String::new())),
+                &|_| Some(("你".into(), String::new())),
+            ),
+            InlineKeyOutcome::Swallow
+        );
+    }
+
+    #[test]
+    fn shuangpin_apostrophe_is_not_appended_as_a_separator() {
+        let ctx = 1u8;
+        let mut logic = LogicalInline::default();
+        logic.sync_from_composition(&ctx, "nih");
+        let mut key = sample_key(0xDE);
+        key.shuangpin = Some(Shuangpin::Xiaohe);
+        key.typed = Some("'".into());
+        assert_eq!(
+            logic.handle_key_with(&ctx, key, |_| None, &|_| None),
+            InlineKeyOutcome::Swallow
+        );
+        assert_eq!(logic.code(&ctx), Some("nih"));
     }
 }

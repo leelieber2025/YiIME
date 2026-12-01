@@ -6,12 +6,26 @@
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
+/// Distinguishes two files of the same size and mtime (an atomic replace on Unix changes the inode).
+fn file_id(meta: &std::fs::Metadata) -> u64 {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        meta.ino()
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = meta;
+        0
+    }
+}
+
 /// Size and modification time of a file (None when missing). Atomic writes replace the file, so
 /// any save changes the stamp.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum StampKind {
     Missing,
-    Present(SystemTime, u64),
+    Present(SystemTime, u64, u64),
     Unreadable,
 }
 
@@ -24,6 +38,7 @@ impl FileStamp {
             Ok(meta) => StampKind::Present(
                 meta.modified().unwrap_or(SystemTime::UNIX_EPOCH),
                 meta.len(),
+                file_id(&meta),
             ),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => StampKind::Missing,
             Err(_) => StampKind::Unreadable,
@@ -105,7 +120,7 @@ impl UserWordsReloader {
                 self.loaded = Some(stamp);
                 Some(String::new())
             }
-            StampKind::Present(_, _) => {
+            StampKind::Present(_, _, _) => {
                 if self.loaded == Some(stamp) {
                     return None;
                 }

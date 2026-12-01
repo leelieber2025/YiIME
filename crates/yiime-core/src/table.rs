@@ -81,7 +81,7 @@ pub fn parse_dictionary(contents: &str, pinyin: bool) -> RawTable {
             .and_then(|value| value.parse::<f64>().ok())
             .unwrap_or(0.0);
         // Negative, NaN or overflowing frequencies count as 0; the entry is kept.
-        let weight = if weight.is_finite() && weight >= 0.0 {
+        let weight = if weight.is_finite() && weight >= 0.0 && weight <= u64::MAX as f64 {
             weight as u64
         } else {
             0
@@ -638,20 +638,31 @@ pub fn decode_frost(blob: &[u8], raw: &[u8]) -> Option<FrostIndex> {
     let counts: Vec<usize> = (0..4)
         .map(|i| read_u32(blob, 24 + i * 4) as usize)
         .collect();
-    if blob.len() != 40 + (counts[0] * 2 + counts[1] + counts[2] + counts[3]) * 4 {
+    let size = counts[0]
+        .checked_mul(2)?
+        .checked_add(counts[1])?
+        .checked_add(counts[2])?
+        .checked_add(counts[3])?
+        .checked_mul(4)?
+        .checked_add(40)?;
+    if blob.len() != size {
         return None;
     }
-    let mut at = 40;
-    let mut take = |count: usize| {
+    let mut at: usize = 40;
+    let mut take = |count: usize| -> Option<Vec<u32>> {
+        let bytes = count.checked_mul(4)?;
+        if at.checked_add(bytes)? > blob.len() {
+            return None;
+        }
         let list: Vec<u32> = (0..count).map(|i| read_u32(blob, at + i * 4)).collect();
-        at += count * 4;
-        list
+        at += bytes;
+        Some(list)
     };
-    let flat = take(counts[0] * 2);
+    let flat = take(counts[0].checked_mul(2)?)?;
     let lines = flat.chunks(2).map(|pair| (pair[0], pair[1])).collect();
-    let by_pinyin = take(counts[1]);
-    let by_code = take(counts[2]);
-    let abbreviations = take(counts[3]);
+    let by_pinyin = take(counts[1])?;
+    let by_code = take(counts[2])?;
+    let abbreviations = take(counts[3])?;
     Some(FrostIndex {
         lines,
         by_pinyin,

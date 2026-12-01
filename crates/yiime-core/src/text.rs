@@ -9,7 +9,7 @@ pub fn to_traditional(text: &str) -> String {
     use std::collections::HashMap;
     struct Tables {
         chars: HashMap<char, char>,
-        phrases: HashMap<String, String>,
+        phrases: HashMap<&'static str, &'static str>,
         longest: usize,
     }
     static TABLES: std::sync::OnceLock<Tables> = std::sync::OnceLock::new();
@@ -26,10 +26,8 @@ pub fn to_traditional(text: &str) -> String {
         let chars = rows(include_str!("../../../data/opencc/STCharacters.txt"))
             .filter_map(|(from, to)| Some((from.chars().next()?, to.chars().next()?)))
             .collect();
-        let phrases: HashMap<String, String> =
-            rows(include_str!("../../../data/opencc/STPhrases.txt"))
-                .map(|(from, to)| (from.to_owned(), to.to_owned()))
-                .collect();
+        let phrases: HashMap<&str, &str> =
+            rows(include_str!("../../../data/opencc/STPhrases.txt")).collect();
         let longest = phrases
             .keys()
             .map(|key| key.chars().count())
@@ -49,7 +47,7 @@ pub fn to_traditional(text: &str) -> String {
             .rev()
             .find_map(|len| {
                 let piece: String = chars[at..at + len].iter().collect();
-                tables.phrases.get(&piece).map(|to| (len, to))
+                tables.phrases.get(piece.as_str()).map(|to| (len, to))
             });
         if let Some((len, to)) = matched {
             out.push_str(to);
@@ -79,6 +77,8 @@ pub fn full_width(ch: char, after_digit: bool) -> Option<&'static str> {
         '>' => "》",
         '[' => "【",
         ']' => "】",
+        '{' => "｛",
+        '}' => "｝",
         '$' => "￥",
         '^' => "……",
         '_' => "——",
@@ -96,6 +96,7 @@ pub fn closing_pair(open: &str) -> Option<&'static str> {
         "（" => "）",
         "《" => "》",
         "【" => "】",
+        "｛" => "｝",
         "「" => "」",
         _ => return None,
     })
@@ -104,7 +105,7 @@ pub fn closing_pair(open: &str) -> Option<&'static str> {
 /// Whether `text` is a closing mark from [`closing_pair`] (right before the cursor it is skipped
 /// over instead of typed again).
 pub fn is_closing(text: &str) -> bool {
-    matches!(text, "”" | "’" | "）" | "》" | "】" | "」")
+    matches!(text, "”" | "’" | "）" | "》" | "】" | "｝" | "」")
 }
 
 /// Open/closed state of Chinese quotes (single and double tracked separately).
@@ -122,6 +123,10 @@ impl Quotes {
             '"' => Some(if self.double_open { "”" } else { "“" }),
             _ => None,
         }
+    }
+    /// Clears open/closed state (new session, or the input method was deactivated).
+    pub fn reset(&mut self) {
+        *self = Self::default();
     }
     /// Types a quote and flips its state.
     pub fn next(&mut self, ch: char) -> Option<&'static str> {
@@ -221,6 +226,13 @@ mod tests {
         assert_eq!(full_width(':', true), None);
         assert_eq!(full_width('\\', false), Some("、"));
         assert_eq!(full_width('a', false), None);
+        assert_eq!(full_width('{', false), Some("｛"));
+        assert_eq!(full_width('}', false), Some("｝"));
+        let mut quotes = Quotes::default();
+        assert_eq!(quotes.next('"'), Some("“"));
+        quotes.reset();
+        assert_eq!(quotes, Quotes::default());
+        assert_eq!(quotes.next('"'), Some("“"));
         let mut quotes = Quotes::default();
         let out: Vec<_> = "'\"'\""
             .chars()
@@ -243,7 +255,9 @@ mod tests {
                 (0xBA, false) => "；",
                 (0xBA, true) if !after_digit => "：",
                 (0xDB, false) => "【",
+                (0xDB, true) => "｛",
                 (0xDD, false) => "】",
+                (0xDD, true) => "｝",
                 (0xDC, false) => "、",
                 (0xC0, false) => "·",
                 (0xC0, true) => "～",

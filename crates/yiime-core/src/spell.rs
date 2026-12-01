@@ -61,7 +61,7 @@ impl SyllableTable {
         }
         reachable[code.len()]
     }
-    fn is_prefix(&self, text: &str) -> bool {
+    pub(crate) fn is_prefix(&self, text: &str) -> bool {
         self.prefix.contains(text)
     }
 }
@@ -117,6 +117,7 @@ impl MixedInput {
             pos: usize,
             ends: &mut Vec<usize>,
             out: &mut Vec<Vec<usize>>,
+            dead: &mut [bool],
         ) {
             if out.len() >= 16 {
                 return;
@@ -125,6 +126,10 @@ impl MixedInput {
                 out.push(ends.clone());
                 return;
             }
+            if dead[pos] {
+                return;
+            }
+            let before = out.len();
             for len in (1..=table.max_len.min(code.len() - pos)).rev() {
                 let end = pos + len;
                 if forced.iter().any(|f| *f > pos && *f < end) {
@@ -132,16 +137,31 @@ impl MixedInput {
                 }
                 if table.is_syllable(&code[pos..end]) {
                     ends.push(end);
-                    walk(table, code, forced, end, ends, out);
+                    walk(table, code, forced, end, ends, out, dead);
                     ends.pop();
+                    if out.len() >= 16 {
+                        return;
+                    }
                 }
+            }
+            if out.len() == before {
+                dead[pos] = true;
             }
         }
         if code.is_empty() || !code.bytes().all(|b| b.is_ascii_lowercase()) {
             return Vec::new();
         }
         let mut out = Vec::new();
-        walk(self.syllables(), code, forced, 0, &mut Vec::new(), &mut out);
+        let mut dead = vec![false; code.len()];
+        walk(
+            self.syllables(),
+            code,
+            forced,
+            0,
+            &mut Vec::new(),
+            &mut out,
+            &mut dead,
+        );
         out.sort_by_key(Vec::len);
         out
     }
@@ -312,6 +332,7 @@ impl MixedInput {
             pos: usize,
             pieces: &mut Vec<Piece<'a>>,
             out: &mut Vec<Vec<Piece<'a>>>,
+            dead: &mut [bool],
         ) {
             if out.len() >= 16 {
                 return;
@@ -326,35 +347,56 @@ impl MixedInput {
                 }
                 return;
             }
+            if dead[pos] {
+                return;
+            }
+            let before = out.len();
             let rest = &code[pos..];
             // Full syllables of two or more letters (single-letter a/e/o count as initials).
             for len in (2..=table.max_len.min(rest.len())).rev() {
                 if table.is_syllable(&rest[..len]) {
                     pieces.push(Piece::Full(&rest[..len]));
-                    walk(table, code, pos + len, pieces, out);
+                    walk(table, code, pos + len, pieces, out, dead);
                     pieces.pop();
+                    if out.len() >= 16 {
+                        return;
+                    }
                 }
             }
             // Half-typed last syllable (`zhonggu` → 中国).
             if rest.len() >= 2 && table.is_prefix(rest) && !table.is_syllable(rest) {
                 pieces.push(Piece::Prefix(rest));
-                walk(table, code, code.len(), pieces, out);
+                walk(table, code, code.len(), pieces, out, dead);
                 pieces.pop();
             }
             // Initials: zh/ch/sh or a single letter.
             if rest.len() >= 2 && matches!(&rest[..2], "zh" | "ch" | "sh") {
                 pieces.push(Piece::Prefix(&rest[..2]));
-                walk(table, code, pos + 2, pieces, out);
+                walk(table, code, pos + 2, pieces, out, dead);
                 pieces.pop();
+                if out.len() >= 16 {
+                    return;
+                }
             }
             if table.is_prefix(&rest[..1]) || table.is_syllable(&rest[..1]) {
                 pieces.push(Piece::Prefix(&rest[..1]));
-                walk(table, code, pos + 1, pieces, out);
+                walk(table, code, pos + 1, pieces, out, dead);
                 pieces.pop();
+            }
+            if out.len() == before {
+                dead[pos] = true;
             }
         }
         let mut out = Vec::new();
-        walk(self.syllables(), code, 0, &mut Vec::new(), &mut out);
+        let mut dead = vec![false; code.len()];
+        walk(
+            self.syllables(),
+            code,
+            0,
+            &mut Vec::new(),
+            &mut out,
+            &mut dead,
+        );
         out
     }
 
@@ -366,6 +408,7 @@ impl MixedInput {
         code: &str,
         forced: &[usize],
         per_prefix: usize,
+        common_only: bool,
     ) -> Fallback {
         let Some((covered, ends)) = (1..=code.len()).rev().find_map(|end| {
             let inner: Vec<usize> = forced.iter().copied().filter(|f| *f < end).collect();
@@ -396,7 +439,11 @@ impl MixedInput {
                         continue;
                     };
                     let key = &code[starts[i]..starts[j]];
-                    let Some((word, weight, _)) = self.homophones(key).into_iter().next() else {
+                    let Some((word, weight, _)) = self
+                        .homophones_for_span(key, code, starts[i], starts[j], forced, common_only)
+                        .into_iter()
+                        .next()
+                    else {
                         continue;
                     };
                     let candidate = (words + 1, cost - ((weight as f64) + 1.0).ln(), text + &word);
@@ -420,7 +467,11 @@ impl MixedInput {
             if end == code.len() {
                 continue;
             }
-            for (text, _, _) in self.homophones(&code[..end]).into_iter().take(per_prefix) {
+            for (text, _, _) in self
+                .homophones_for_span(&code[..end], code, 0, end, forced, common_only)
+                .into_iter()
+                .take(per_prefix)
+            {
                 partial.push((text, code[end..].to_owned()));
             }
         }
@@ -446,6 +497,27 @@ fn rank(mut found: Vec<(Arc<str>, u64)>, limit: usize) -> Vec<Arc<str>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ambiguous_unparseable_tail_does_not_run_away() {
+        let input = crate::MixedInput::bundled();
+        let code = "a".repeat(24) + "x";
+        let start = std::time::Instant::now();
+        let splits = input.segmentations(&code, &[]);
+        let elapsed = start.elapsed();
+        assert!(splits.is_empty(), "anan…x should not parse, got {splits:?}");
+        assert!(
+            elapsed < std::time::Duration::from_millis(500),
+            "segmentations of anan…x took {elapsed:?}"
+        );
+        let start = std::time::Instant::now();
+        let _ = input.candidates(&code, 9);
+        let elapsed = start.elapsed();
+        assert!(
+            elapsed < std::time::Duration::from_secs(2),
+            "candidates for anan…x took {elapsed:?}"
+        );
+    }
 
     #[test]
     fn fuzzy_alternatives_cover_initials_and_finals() {

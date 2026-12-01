@@ -69,10 +69,12 @@ class YiIMEInputController: IMKInputController {
         switch event.keyCode {
         case 36, 76: // Return / Enter
             guard active else { return false }
-            // Enter while composing: the code goes into the draft as letters (as in Microsoft
-            // Pinyin), then everything is committed.
+            let hadCode = !((state()["code"] as? String) ?? "").isEmpty
+            // Enter with pending code: commit the letters (as in Microsoft Pinyin) and insert
+            // the draft, without translating. Enter with only a draft still translates.
+            // Shift+Enter always commits without translating.
             yiime_commit_code(ime)
-            if event.modifierFlags.contains(.shift) {
+            if event.modifierFlags.contains(.shift) || hadCode {
                 commit(takeString(yiime_take_text(ime)), client: client)
             } else {
                 translate(client: client)
@@ -154,6 +156,16 @@ class YiIMEInputController: IMKInputController {
 
     override func candidates(_ sender: Any!) -> [Any]! { candidates }
 
+    override func candidateSelected(_ candidateString: NSAttributedString!) {
+        guard let text = candidateString?.string,
+              let index = candidates.firstIndex(of: text),
+              let client = (currentClient as? IMKTextInput) ?? (client() as? IMKTextInput)
+        else { return }
+        if yiime_select(ime, UInt32(index)) {
+            refresh(client: client)
+        }
+    }
+
     private func commit(_ text: String, client: IMKTextInput) {
         candidatesWindow?.hide()
         client.insertText(text, replacementRange: NSRange(location: NSNotFound, length: NSNotFound))
@@ -166,6 +178,10 @@ class YiIMEInputController: IMKInputController {
         // The result may arrive after the user switched apps or turned the input method off; it
         // is committed only if this request is still current (see yiime_finish_request).
         let request = yiime_begin_request(ime)
+        if request == 0 {
+            commit(source, client: client)
+            return
+        }
         let requestClient = client as AnyObject
         pendingSource = source
         translating = true
@@ -227,7 +243,11 @@ class YiIMEInputController: IMKInputController {
 
     override func deactivateServer(_ sender: Any!) {
         candidatesWindow?.hide()
+        shiftDown = nil
         abandonTranslation(client: sender as? IMKTextInput)
+        if yiime_active(ime), let client = sender as? IMKTextInput {
+            commit(takeString(yiime_take_text(ime)), client: client)
+        }
         currentClient = nil
         super.deactivateServer(sender)
     }

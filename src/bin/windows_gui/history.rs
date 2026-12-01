@@ -77,14 +77,16 @@ pub(super) unsafe fn open_history() {
     }
     let style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU;
     let ex_style = WS_EX_TOPMOST | WS_EX_APPWINDOW;
+    let dpi = unsafe { GetDpiForSystem() }.max(96);
+    let scale = |px: i32| ((px as i64 * dpi as i64 + 48) / 96) as i32;
     let mut rect = RECT {
         left: 0,
         top: 0,
-        right: 640,
-        bottom: 380,
+        right: scale(640),
+        bottom: scale(380),
     };
     unsafe {
-        AdjustWindowRectEx(&mut rect, style, 0, ex_style);
+        AdjustWindowRectExForDpi(&mut rect, style, 0, ex_style, dpi);
     }
     let (width, height) = (rect.right - rect.left, rect.bottom - rect.top);
     let window = unsafe {
@@ -93,8 +95,8 @@ pub(super) unsafe fn open_history() {
             wide(HISTORY_CLASS).as_ptr(),
             wide("YiIME 译 · 输入记忆").as_ptr(),
             style,
-            (GetSystemMetrics(SM_CXSCREEN) - width) / 2,
-            (GetSystemMetrics(SM_CYSCREEN) - height) / 3,
+            (GetSystemMetricsForDpi(SM_CXSCREEN, dpi) - width) / 2,
+            (GetSystemMetricsForDpi(SM_CYSCREEN, dpi) - height) / 3,
             width,
             height,
             null_mut(),
@@ -163,6 +165,22 @@ pub(super) unsafe extern "system" fn history_proc(
                 );
             }
             control(hwnd, "STATIC", "", 0, 12, 342, 616, 32, HISTORY_STATUS);
+            layout_history(hwnd, GetDpiForWindow(hwnd).max(96));
+            0
+        },
+        WM_DPICHANGED => unsafe {
+            let dpi = ((w >> 16) as u32).max(96);
+            let suggested = &*(l as *const RECT);
+            SetWindowPos(
+                hwnd,
+                null_mut(),
+                suggested.left,
+                suggested.top,
+                suggested.right - suggested.left,
+                suggested.bottom - suggested.top,
+                SWP_NOZORDER | SWP_NOACTIVATE,
+            );
+            layout_history(hwnd, dpi);
             0
         },
         WM_COMMAND => unsafe {
@@ -212,6 +230,46 @@ pub(super) unsafe extern "system" fn history_proc(
         _ => unsafe { DefWindowProcW(hwnd, msg, w, l) },
     }
 }
+unsafe fn layout_history(hwnd: HWND, dpi: u32) {
+    let scale = |px: i32| ((px as i64 * dpi as i64 + 48) / 96) as i32;
+    unsafe {
+        MoveWindow(
+            GetDlgItem(hwnd, HISTORY_LIST),
+            scale(12),
+            scale(12),
+            scale(616),
+            scale(282),
+            1,
+        );
+        for (index, id) in [
+            HISTORY_COPY_ZH,
+            HISTORY_COPY_EN,
+            HISTORY_REUSE,
+            HISTORY_CLOSE,
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            MoveWindow(
+                GetDlgItem(hwnd, id),
+                scale(12 + index as i32 * 100),
+                scale(304),
+                scale(92),
+                scale(28),
+                1,
+            );
+        }
+        MoveWindow(
+            GetDlgItem(hwnd, HISTORY_STATUS),
+            scale(12),
+            scale(342),
+            scale(616),
+            scale(32),
+            1,
+        );
+    }
+}
+
 /// "再用一次": move the entry to the front (the next recall loads it) and copy its Chinese.
 unsafe fn reuse_history(window: HWND, entry: Option<HistoryEntry>) {
     let Some(entry) = entry else {

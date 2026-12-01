@@ -320,21 +320,23 @@ impl ITfCompositionSink_Impl for CompositionSink_Impl {
         _ecwrite: u32,
         composition: Ref<'_, ITfComposition>,
     ) -> Result<()> {
-        // weasel WeaselTSF::OnCompositionTerminated: ignore our own EndComposition.
-        let ours = self.ui.state.borrow().as_ref().is_some_and(|active| {
-            composition
-                .as_ref()
-                .is_some_and(|ended| ended == &active.composition)
-        });
-        if !ours {
-            return Ok(());
-        }
-        log("组句被应用终止，清本地状态");
-        self.ui.state.borrow_mut().take();
-        self.ui.logical.borrow_mut().clear();
-        self.ui.end_ui();
-        self.ui.destroy_window();
-        Ok(())
+        com_guard("OnCompositionTerminated", || {
+            // weasel WeaselTSF::OnCompositionTerminated: ignore our own EndComposition.
+            let ours = self.ui.state.borrow().as_ref().is_some_and(|active| {
+                composition
+                    .as_ref()
+                    .is_some_and(|ended| ended == &active.composition)
+            });
+            if !ours {
+                return Ok(());
+            }
+            log("组句被应用终止，清本地状态");
+            self.ui.state.borrow_mut().take();
+            self.ui.logical.borrow_mut().clear();
+            self.ui.end_ui();
+            self.ui.destroy_window();
+            Ok(())
+        })
     }
 }
 
@@ -360,80 +362,94 @@ struct CandidateElement {
 }
 impl ITfUIElement_Impl for CandidateElement_Impl {
     fn GetDescription(&self) -> Result<BSTR> {
-        Ok(BSTR::from("YiIME 候选"))
+        com_guard("GetDescription", || Ok(BSTR::from("YiIME 候选")))
     }
     fn GetGUID(&self) -> Result<GUID> {
-        Ok(CANDIDATE_GUID)
+        com_guard("GetGUID", || Ok(CANDIDATE_GUID))
     }
     fn Show(&self, show: BOOL) -> Result<()> {
-        let visible = show.as_bool();
-        self.shown.set(visible);
-        let window = self.window.get();
-        if !window.is_null() && unsafe { IsWindow(window) } != 0 {
-            unsafe {
-                ShowWindow(window, if visible { SW_SHOWNA } else { SW_HIDE });
+        com_guard("Show", || {
+            let visible = show.as_bool();
+            self.shown.set(visible);
+            let window = self.window.get();
+            if !window.is_null() && unsafe { IsWindow(window) } != 0 {
+                unsafe {
+                    ShowWindow(window, if visible { SW_SHOWNA } else { SW_HIDE });
+                }
             }
-        }
-        Ok(())
+            Ok(())
+        })
     }
     fn IsShown(&self) -> Result<BOOL> {
-        Ok(self.shown.get().into())
+        com_guard("IsShown", || Ok(self.shown.get().into()))
     }
 }
 impl ITfCandidateListUIElement_Impl for CandidateElement_Impl {
     fn GetUpdatedFlags(&self) -> Result<u32> {
-        Ok(TF_CLUIE_DOCUMENTMGR
-            | TF_CLUIE_COUNT
-            | TF_CLUIE_CURRENTPAGE
-            | TF_CLUIE_SELECTION
-            | TF_CLUIE_STRING
-            | TF_CLUIE_PAGEINDEX)
+        com_guard("GetUpdatedFlags", || {
+            Ok(TF_CLUIE_DOCUMENTMGR
+                | TF_CLUIE_COUNT
+                | TF_CLUIE_CURRENTPAGE
+                | TF_CLUIE_SELECTION
+                | TF_CLUIE_STRING
+                | TF_CLUIE_PAGEINDEX)
+        })
     }
     fn GetDocumentMgr(&self) -> Result<ITfDocumentMgr> {
-        let state = self.state.borrow();
-        unsafe { state.as_ref().ok_or(E_FAIL)?.context.GetDocumentMgr() }
+        com_guard("GetDocumentMgr", || {
+            let state = self.state.borrow();
+            unsafe { state.as_ref().ok_or(E_FAIL)?.context.GetDocumentMgr() }
+        })
     }
     fn GetCount(&self) -> Result<u32> {
-        Ok(self.view.borrow().rows.len() as u32)
+        com_guard("GetCount", || Ok(self.view.borrow().rows.len() as u32))
     }
     fn GetSelection(&self) -> Result<u32> {
-        Ok(self.view.borrow().current_page_start() as u32)
+        com_guard("GetSelection", || {
+            Ok(self.view.borrow().current_page_start() as u32)
+        })
     }
     fn GetString(&self, index: u32) -> Result<BSTR> {
-        self.view
-            .borrow()
-            .rows
-            .get(index as usize)
-            .map(|candidate| BSTR::from(candidate.text.as_str()))
-            .ok_or(E_FAIL.into())
+        com_guard("GetString", || {
+            self.view
+                .borrow()
+                .rows
+                .get(index as usize)
+                .map(|candidate| BSTR::from(candidate.text.as_str()))
+                .ok_or(E_FAIL.into())
+        })
     }
     fn GetPageIndex(&self, index: *mut u32, size: u32, count: *mut u32) -> Result<()> {
-        if count.is_null() || (size > 0 && index.is_null()) {
-            return Err(E_FAIL.into());
-        }
-        let view = self.view.borrow();
-        let pages = view.page_starts.len() as u32;
-        unsafe {
-            *count = pages;
-            let n = size.min(pages) as usize;
-            for (i, &start) in view.page_starts.iter().take(n).enumerate() {
-                *index.add(i) = start as u32;
+        com_guard("GetPageIndex", || {
+            if count.is_null() || (size > 0 && index.is_null()) {
+                return Err(E_FAIL.into());
             }
-        }
-        Ok(())
+            let view = self.view.borrow();
+            let pages = view.page_starts.len() as u32;
+            unsafe {
+                *count = pages;
+                let n = size.min(pages) as usize;
+                for (i, &start) in view.page_starts.iter().take(n).enumerate() {
+                    *index.add(i) = start as u32;
+                }
+            }
+            Ok(())
+        })
     }
     fn SetPageIndex(&self, index: *const u32, count: u32) -> Result<()> {
-        if count == 0 || index.is_null() {
-            return Err(windows::Win32::Foundation::E_INVALIDARG.into());
-        }
-        let slice = unsafe { std::slice::from_raw_parts(index, count as usize) };
-        if !self.view.borrow_mut().set_page_starts(slice) {
-            return Err(windows::Win32::Foundation::E_INVALIDARG.into());
-        }
-        Ok(())
+        com_guard("SetPageIndex", || {
+            if count == 0 || index.is_null() {
+                return Err(windows::Win32::Foundation::E_INVALIDARG.into());
+            }
+            let slice = unsafe { std::slice::from_raw_parts(index, count as usize) };
+            if !self.view.borrow_mut().set_page_starts(slice) {
+                return Err(windows::Win32::Foundation::E_INVALIDARG.into());
+            }
+            Ok(())
+        })
     }
     fn GetCurrentPage(&self) -> Result<u32> {
-        Ok(self.view.borrow().page as u32)
+        com_guard("GetCurrentPage", || Ok(self.view.borrow().page as u32))
     }
 }
 
@@ -513,13 +529,21 @@ impl ComposeEdit_Impl {
                     .inspect_err(|error| {
                         log_hresult("StartComposition", error);
                     })?;
-                let range = unsafe { composition.GetRange() }.inspect_err(|error| {
-                    log_hresult("GetRange", error);
-                })?;
-                unsafe { range.SetText(cookie, 0, &code.encode_utf16().collect::<Vec<_>>()) }
-                    .inspect_err(|error| {
-                        log_hresult("SetText", error);
-                    })?;
+                let range = match unsafe { composition.GetRange() } {
+                    Ok(range) => range,
+                    Err(error) => {
+                        log_hresult("GetRange", &error);
+                        let _ = unsafe { composition.EndComposition(cookie) };
+                        return Err(error);
+                    }
+                };
+                if let Err(error) =
+                    unsafe { range.SetText(cookie, 0, &code.encode_utf16().collect::<Vec<_>>()) }
+                {
+                    log_hresult("SetText", &error);
+                    let _ = unsafe { composition.EndComposition(cookie) };
+                    return Err(error);
+                }
                 *self.ui.state.borrow_mut() = Some(Composition {
                     context: self.context.clone(),
                     composition,
@@ -652,33 +676,35 @@ struct PositionEdit {
 }
 impl ITfEditSession_Impl for PositionEdit_Impl {
     fn DoEditSession(&self, cookie: u32) -> Result<()> {
-        let state = self.ui.state.borrow();
-        let Some(active) = state
-            .as_ref()
-            .filter(|active| active.context == self.context)
-        else {
-            return Ok(());
-        };
-        let window = self.ui.window.get();
-        if window.is_null() || !self.ui.shown.get() {
-            return Ok(());
-        }
-        let range = unsafe { active.composition.GetRange()? };
-        let caret = unsafe { range.Clone()? };
-        unsafe { caret.Collapse(cookie, TF_ANCHOR_END)? };
-        if let Ok(view) = unsafe { self.context.GetActiveView() } {
-            if let Some(position) = position_of(cookie, &view, &caret) {
-                self.ui.last_caret.set(Some(position));
-                self.ui.last_ext_ok.set(true);
-                place(window, position);
-            } else {
-                self.ui.last_ext_ok.set(false);
-                if let Some(position) = self.ui.last_caret.get() {
+        com_guard("PositionEdit", || {
+            let state = self.ui.state.borrow();
+            let Some(active) = state
+                .as_ref()
+                .filter(|active| active.context == self.context)
+            else {
+                return Ok(());
+            };
+            let window = self.ui.window.get();
+            if window.is_null() || !self.ui.shown.get() {
+                return Ok(());
+            }
+            let range = unsafe { active.composition.GetRange()? };
+            let caret = unsafe { range.Clone()? };
+            unsafe { caret.Collapse(cookie, TF_ANCHOR_END)? };
+            if let Ok(view) = unsafe { self.context.GetActiveView() } {
+                if let Some(position) = position_of(cookie, &view, &caret) {
+                    self.ui.last_caret.set(Some(position));
+                    self.ui.last_ext_ok.set(true);
                     place(window, position);
+                } else {
+                    self.ui.last_ext_ok.set(false);
+                    if let Some(position) = self.ui.last_caret.get() {
+                        place(window, position);
+                    }
                 }
             }
-        }
-        Ok(())
+            Ok(())
+        })
     }
 }
 
@@ -694,27 +720,29 @@ impl ITfTextLayoutSink_Impl for LayoutSink_Impl {
         _code: windows::Win32::UI::TextServices::TfLayoutCode,
         _view: Ref<ITfContextView>,
     ) -> Result<()> {
-        let Some(context) = context.as_ref() else {
-            return Ok(());
-        };
-        if !self
-            .ui
-            .state
-            .borrow()
-            .as_ref()
-            .is_some_and(|state| state.context == *context)
-        {
-            return Ok(());
-        }
-        let session: ITfEditSession = PositionEdit {
-            context: context.clone(),
-            ui: self.ui.clone(),
-        }
-        .into();
-        let _ = unsafe {
-            context.RequestEditSession(self.client_id, &session, TF_ES_ASYNC | TF_ES_READ)
-        };
-        Ok(())
+        com_guard("OnLayoutChange", || {
+            let Some(context) = context.as_ref() else {
+                return Ok(());
+            };
+            if !self
+                .ui
+                .state
+                .borrow()
+                .as_ref()
+                .is_some_and(|state| state.context == *context)
+            {
+                return Ok(());
+            }
+            let session: ITfEditSession = PositionEdit {
+                context: context.clone(),
+                ui: self.ui.clone(),
+            }
+            .into();
+            let _ = unsafe {
+                context.RequestEditSession(self.client_id, &session, TF_ES_ASYNC | TF_ES_READ)
+            };
+            Ok(())
+        })
     }
 }
 
@@ -834,7 +862,10 @@ unsafe fn candidate_proc_impl(hwnd: HWND, message: u32, w: WPARAM, l: LPARAM) ->
     if message == WM_NCDESTROY {
         let data = unsafe { GetWindowLongPtrW(hwnd, GWLP_USERDATA) } as *mut CandidateWindowData;
         if !data.is_null() {
-            unsafe { SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0) };
+            unsafe {
+                (*data).ui.window.set(std::ptr::null_mut());
+                SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);
+            }
             drop(unsafe { Box::from_raw(data) });
         }
         return 0;

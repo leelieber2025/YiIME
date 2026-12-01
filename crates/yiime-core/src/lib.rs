@@ -52,6 +52,7 @@ pub use engine::{
     CANDIDATE_PAGES, CodeEdit, ComposeOptions, Composer, Flushed, LetterAction, LetterRules, Pick,
     auto_commits_four, char_of_word, classify_letter, edit_code, paging_direction,
     paging_direction_vk, pushes_fifth, selection_index, shown_candidate,
+    shuangpin_complete_and_pending,
 };
 pub use history::{HISTORY_CAP, HISTORY_FILE, History, HistoryEntry, history_label};
 pub use hotkey::{DEFAULT_PLAIN_TOGGLE, Hotkey, conflicts_with_builtin, parse_hotkey};

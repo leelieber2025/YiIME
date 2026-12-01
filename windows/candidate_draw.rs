@@ -149,8 +149,9 @@ pub fn apply_window_shape(hwnd: HWND, width: i32, height: i32) {
         let radius = scale_px(8, window_dpi(hwnd));
         let region = unsafe { CreateRoundRectRgn(0, 0, width, height, radius, radius) };
         if !region.is_null() {
-            unsafe {
-                SetWindowRgn(hwnd, region, 1);
+            let assigned = unsafe { SetWindowRgn(hwnd, region, 1) };
+            if assigned == 0 {
+                unsafe { DeleteObject(region as _) };
             }
         }
     }

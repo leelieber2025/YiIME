@@ -738,6 +738,8 @@ impl ApiSettings {
         self.disable_thinking = thinking_flag(value, &self.url, "disable_thinking");
         let Some(arr) = value.get("llm_models").and_then(|v| v.as_array()) else {
             self.backup_llm = Default::default();
+            // Legacy files have no llm_models; still assign stable ids on the primary slot.
+            self.set_llm_profiles(self.llm_profiles());
             return;
         };
         let mut loaded = self.llm_profiles();
@@ -1625,6 +1627,7 @@ mod tests {
             "DeepInfra defaults to disabling thinking"
         );
         assert!(loaded.backup_llm.iter().all(LlmProfile::is_empty));
+        assert_eq!(loaded.llm_id, "p1");
         let json = std::fs::read_to_string(dir.join(SETTINGS_FILE)).unwrap();
         assert!(!json.contains("primary-secret"));
         let _ = std::fs::remove_dir_all(&dir);

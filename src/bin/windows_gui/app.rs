@@ -16,13 +16,13 @@ use settings::{open_settings, settings_proc};
 use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 use std::ptr::{null, null_mut};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, Sender};
 use std::sync::{Arc, OnceLock};
 use tray::{add_tray, tray_data, tray_menu, update_tray_tip};
 use windows_sys::Win32::Foundation::{
-    CloseHandle, ERROR_FILE_NOT_FOUND, ERROR_MORE_DATA, ERROR_NO_MORE_ITEMS, HWND, LPARAM, LRESULT,
-    LocalFree, POINT, RECT, SIZE, WPARAM,
+    CloseHandle, ERROR_FILE_NOT_FOUND, ERROR_MORE_DATA, ERROR_NO_MORE_ITEMS, FreeLibrary, HWND,
+    LPARAM, LRESULT, LocalFree, POINT, RECT, SIZE, WPARAM,
 };
 use windows_sys::Win32::Graphics::Gdi::{
     BeginPaint, CLEARTYPE_QUALITY, COLOR_BTNFACE, ClientToScreen, CreateFontIndirectW,
@@ -54,7 +54,7 @@ use windows_sys::Win32::UI::Controls::{
 };
 use windows_sys::Win32::UI::HiDpi::{
     AdjustWindowRectExForDpi, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, GetDpiForSystem,
-    GetSystemMetricsForDpi, SetProcessDpiAwarenessContext,
+    GetDpiForWindow, GetSystemMetricsForDpi, SetProcessDpiAwarenessContext,
 };
 use windows_sys::Win32::UI::Input::Ime::ImmAssociateContextEx;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
@@ -193,6 +193,8 @@ const SETTINGS_CLASS: &str = "YiIMESettings";
 const APP_NAME: &str = "YiIME 译";
 const NIN_KEYSELECT: u32 = NIN_SELECT | 1;
 static TRAY_V4: AtomicBool = AtomicBool::new(false);
+static TRAY_ICON: AtomicIsize = AtomicIsize::new(0);
+static TRAY_ICON_OWNED: AtomicBool = AtomicBool::new(false);
 /// `--self-test`: headless smoke test for CI (no tray icon, no background loading, no registry
 /// writes); see [`self_test`].
 static SELF_TEST: AtomicBool = AtomicBool::new(false);
@@ -488,12 +490,16 @@ fn ensure_tip_in_language_list() {
         if library.is_null() {
             return;
         }
-        let Some(function) = GetProcAddress(library, c"InstallLayoutOrTip".as_ptr().cast()) else {
-            return;
+        let added = match GetProcAddress(library, c"InstallLayoutOrTip".as_ptr().cast()) {
+            Some(function) => {
+                let install: unsafe extern "system" fn(*const u16, u32) -> i32 =
+                    std::mem::transmute(function);
+                install(wide(TIP_ID).as_ptr(), 0) != 0
+            }
+            None => false,
         };
-        let install: unsafe extern "system" fn(*const u16, u32) -> i32 =
-            std::mem::transmute(function);
-        install(wide(TIP_ID).as_ptr(), 0) != 0
+        FreeLibrary(library);
+        added
     };
     if added {
         let _ = std::fs::create_dir_all(&dir);
@@ -1039,6 +1045,14 @@ unsafe fn protect(data: &[u8], encrypt: bool) -> Option<Vec<u8>> {
     };
     if ok == 0 {
         return None;
+    }
+    if output.cbData == 0 || output.pbData.is_null() {
+        if !output.pbData.is_null() {
+            unsafe {
+                LocalFree(output.pbData as _);
+            }
+        }
+        return Some(Vec::new());
     }
     let bytes =
         unsafe { std::slice::from_raw_parts(output.pbData, output.cbData as usize).to_vec() };
@@ -2679,6 +2693,10 @@ unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM
                 if ptr.is_null() || !(*ptr).tsf_service {
                     let data = tray_data(hwnd);
                     Shell_NotifyIconW(NIM_DELETE, &data);
+                    let icon = TRAY_ICON.swap(0, Ordering::Relaxed);
+                    if TRAY_ICON_OWNED.swap(false, Ordering::Relaxed) && icon != 0 {
+                        DestroyIcon(icon as _);
+                    }
                 }
                 if !ptr.is_null() {
                     if !(*ptr).tsf_receiver.get().is_null() && !(*ptr).finished.get() {

@@ -77,6 +77,8 @@ pub struct Learned {
     /// Existing file could not be read or decrypted on load: do not overwrite it; merge on recovery.
     unreadable: bool,
     forgotten: HashSet<(String, String)>,
+    /// Picks recorded since the last successful save; applied on top of a fresh disk read.
+    pending_records: Vec<(String, String, u64)>,
     dirty: bool,
     last_save: Option<Instant>,
 }
@@ -92,6 +94,7 @@ impl Default for Learned {
             migrated_legacy: false,
             unreadable: false,
             forgotten: HashSet::new(),
+            pending_records: Vec::new(),
             last_save: None,
         }
     }
@@ -119,6 +122,7 @@ impl Learned {
             migrated_legacy: false,
             unreadable: false,
             forgotten: HashSet::new(),
+            pending_records: Vec::new(),
             last_save: None,
         };
         let Some(path) = learned.path.clone() else {
@@ -252,6 +256,8 @@ impl Learned {
         }
         self.forgotten.remove(&(code.to_owned(), word.to_owned()));
         self.bump(code, word, now);
+        self.pending_records
+            .push((code.to_owned(), word.to_owned(), now));
         self.dirty = true;
         // Compact with some slack so a full store does not re-sort on every pick.
         if self.len() > MAX_ENTRIES + MAX_ENTRIES / 20 {
@@ -281,9 +287,7 @@ impl Learned {
         if self.stats.get(code).is_some_and(HashMap::is_empty) {
             self.stats.remove(code);
         }
-        if self.unreadable {
-            self.forgotten.insert((code.to_owned(), word.to_owned()));
-        }
+        self.forgotten.insert((code.to_owned(), word.to_owned()));
         self.dirty = true;
         if self.save() {
             ForgetResult::Persisted
@@ -294,13 +298,27 @@ impl Learned {
 
     /// Forgets everything (and deletes the file).
     pub fn clear(&mut self) -> bool {
+        let Some(path) = self.path.clone() else {
+            self.reset_empty();
+            return true;
+        };
+        let Ok(_lock) = crate::storage::lock(&path) else {
+            return false;
+        };
+        let ok = !path.exists() || std::fs::remove_file(&path).is_ok();
+        if ok {
+            self.reset_empty();
+        }
+        ok
+    }
+
+    fn reset_empty(&mut self) {
         self.stats.clear();
         self.count = 0;
         self.dirty = false;
-        match &self.path {
-            Some(path) if path.exists() => std::fs::remove_file(path).is_ok(),
-            _ => true,
-        }
+        self.unreadable = false;
+        self.forgotten.clear();
+        self.pending_records.clear();
     }
 
     /// Drops decayed entries and keeps the [`MAX_ENTRIES`] strongest.
@@ -337,59 +355,52 @@ impl Learned {
         self.last_save = Some(Instant::now());
         let Some(path) = self.path.clone() else {
             self.dirty = false;
+            self.pending_records.clear();
+            self.forgotten.clear();
             return true;
         };
-        if self.unreadable {
-            match std::fs::read(&path) {
-                Ok(bytes) => {
-                    let Some(plain) = self.sealer.open(&bytes) else {
-                        return false;
-                    };
-                    // Recovered: parse disk table and merge in-memory picks/deletes made while unreadable.
-                    let mut recovered = Learned::default();
-                    let ok = std::str::from_utf8(&plain)
-                        .ok()
-                        .is_some_and(|text| recovered.parse(text));
-                    if !ok {
-                        return false;
-                    }
-                    for (code, words) in std::mem::take(&mut self.stats) {
-                        for (word, stat) in words {
-                            let target = recovered.stats.entry(code.clone()).or_default();
-                            match target.get_mut(&word) {
-                                Some(existing) => {
-                                    existing.score = existing.score_at(stat.last) + stat.score;
-                                    existing.last = existing.last.max(stat.last);
-                                }
-                                None => {
-                                    target.insert(word, stat);
-                                    recovered.count += 1;
-                                }
-                            }
-                        }
-                    }
-                    for (code, word) in std::mem::take(&mut self.forgotten) {
-                        if let Some(words) = recovered.stats.get_mut(&code) {
-                            if words.remove(&word).is_some() {
-                                recovered.count -= 1;
-                                if words.is_empty() {
-                                    recovered.stats.remove(&code);
-                                }
-                            }
-                        }
-                    }
-                    self.stats = std::mem::take(&mut recovered.stats);
-                    self.count = recovered.count;
-                    self.migrated_legacy |= recovered.migrated_legacy;
-                    self.unreadable = false;
+        let Ok(_lock) = crate::storage::lock(&path) else {
+            return false;
+        };
+        let mut recovered = Learned::default();
+        let mut have_base = false;
+        match std::fs::read(&path) {
+            Ok(bytes) => {
+                let Some(plain) = self.sealer.open(&bytes) else {
+                    self.unreadable = true;
+                    return false;
+                };
+                let ok = std::str::from_utf8(&plain)
+                    .ok()
+                    .is_some_and(|text| recovered.parse(text));
+                if !ok {
+                    self.unreadable = true;
+                    return false;
                 }
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-                    self.forgotten.clear();
-                    self.unreadable = false;
-                }
-                Err(_) => return false,
+                have_base = true;
             }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(_) => return false,
         }
+        if have_base || !self.pending_records.is_empty() || !self.forgotten.is_empty() {
+            for (code, word) in &self.forgotten {
+                if let Some(words) = recovered.stats.get_mut(code) {
+                    if words.remove(word).is_some() {
+                        recovered.count -= 1;
+                        if words.is_empty() {
+                            recovered.stats.remove(code);
+                        }
+                    }
+                }
+            }
+            for (code, word, now) in &self.pending_records {
+                recovered.bump(code, word, *now);
+            }
+            self.stats = std::mem::take(&mut recovered.stats);
+            self.count = recovered.count;
+            self.migrated_legacy |= recovered.migrated_legacy;
+        }
+        self.unreadable = false;
         self.compact(now_secs());
         let mut text = String::from(HEADER);
         text.push('\n');
@@ -413,6 +424,8 @@ impl Learned {
         };
         if write_atomically(&path, &sealed) {
             self.dirty = false;
+            self.pending_records.clear();
+            self.forgotten.clear();
             true
         } else {
             false
@@ -702,5 +715,30 @@ mod tests {
         // Long-decayed entries are dropped.
         learned.compact(NOW + 3650 * DAY);
         assert!(learned.is_empty());
+    }
+
+    #[test]
+    fn later_save_does_not_resurrect_a_cleared_store() {
+        let dir = temp_dir("clear-race");
+        let path = dir.join(LEARNED_FILE);
+        let mut first = Learned::load(Some(path.clone()), Box::new(Xor));
+        assert!(first.record_at("aaaa", "甲", NOW));
+        assert!(first.flush());
+        drop(first);
+
+        let mut stale = Learned::load(Some(path.clone()), Box::new(Xor));
+        assert!(stale.score_at("aaaa", "甲", NOW) > 0.9);
+
+        let mut other = Learned::load(Some(path.clone()), Box::new(Xor));
+        assert!(other.clear());
+        drop(other);
+        assert!(!path.exists());
+
+        assert!(stale.record_at("bbbb", "乙", NOW + 1));
+        assert!(stale.flush());
+        let reloaded = Learned::load(Some(path.clone()), Box::new(Xor));
+        assert_eq!(reloaded.score_at("aaaa", "甲", NOW + 1), 0.0);
+        assert!(reloaded.score_at("bbbb", "乙", NOW + 1) > 0.9);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

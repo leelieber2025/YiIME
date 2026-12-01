@@ -215,18 +215,27 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
             }
             let guid = unsafe { *guid };
             if guid == EDITOR_KEY {
+                self.refresh_editor();
+                let Some(context) = context.as_ref() else {
+                    log("保留键：没有焦点上下文，草稿框未打开");
+                    return Ok(false.into());
+                };
+                if !self.keyboard_open()
+                    || TextService::disabled(context)
+                    || self.es_password()
+                    || self.password_field(context)
+                    || !self.draft_box_usable(context)
+                {
+                    return Ok(false.into());
+                }
                 log("保留键：Ctrl+Alt+T 打开草稿框");
                 self.inline.cancel(self.client_id.get());
-                if let Some(context) = context.as_ref() {
-                    self.probe_new_field(context);
-                    let opened = self.open_editor(context.clone(), 0);
-                    if !opened {
-                        log("保留键：草稿框未能打开");
-                    }
-                    return Ok(opened.into());
+                self.probe_new_field(context);
+                let opened = self.open_editor(context.clone(), 0);
+                if !opened {
+                    log("保留键：草稿框未能打开");
                 }
-                log("保留键：没有焦点上下文，草稿框未打开");
-                return Ok(false.into());
+                return Ok(opened.into());
             }
             if guid == TOGGLE_KEY {
                 self.inline.cancel(self.client_id.get());
@@ -247,6 +256,7 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
                     || TextService::disabled(context)
                     || self.es_password()
                     || self.known_private(context)
+                    || !self.draft_box_usable(context)
                 {
                     return Ok(false.into());
                 }

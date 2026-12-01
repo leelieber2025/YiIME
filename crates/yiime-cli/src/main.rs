@@ -47,6 +47,12 @@ fn main() -> ExitCode {
 fn run(args: &[std::ffi::OsString]) -> ExitCode {
     let sub = args.first().and_then(|s| s.to_str());
     if sub == Some("translate") {
+        if args.get(1).and_then(|s| s.to_str()) == Some("-h")
+            || args.get(1).and_then(|s| s.to_str()) == Some("--help")
+        {
+            println!("{USAGE}");
+            return ExitCode::SUCCESS;
+        }
         let mut texts = Vec::with_capacity(args.len().saturating_sub(1));
         for arg in &args[1..] {
             let Some(text) = arg.to_str() else {
@@ -58,6 +64,12 @@ fn run(args: &[std::ffi::OsString]) -> ExitCode {
         return translate(&texts);
     }
     if sub == Some("import") {
+        if args.get(1).and_then(|s| s.to_str()) == Some("-h")
+            || args.get(1).and_then(|s| s.to_str()) == Some("--help")
+        {
+            println!("{USAGE}");
+            return ExitCode::SUCCESS;
+        }
         return import(&args[1..]);
     }
     if sub != Some("query") {
@@ -124,7 +136,7 @@ fn run(args: &[std::ffi::OsString]) -> ExitCode {
                 println!("{USAGE}");
                 return ExitCode::SUCCESS;
             }
-            other if other.starts_with("--") => return fail(&format!("未知选项 {other}")),
+            other if other.starts_with('-') => return fail(&format!("未知选项 {other}")),
             code => codes.push(code.to_owned()),
         }
     }
@@ -306,6 +318,20 @@ mod tests {
         assert_eq!(option_value(Some(&flag)), None);
         assert_eq!(option_value(Some(&OsString::new())), None);
         assert_eq!(option_value(None), None);
+    }
+
+    #[test]
+    fn help_flags_print_usage_and_unknown_dashes_are_rejected() {
+        use std::ffi::OsString;
+        use std::process::ExitCode;
+        let help = super::run(&[OsString::from("translate"), OsString::from("--help")]);
+        assert_eq!(help, ExitCode::SUCCESS);
+        let help_short = super::run(&[OsString::from("import"), OsString::from("-h")]);
+        assert_eq!(help_short, ExitCode::SUCCESS);
+        let unknown = super::run(&[OsString::from("query"), OsString::from("-p")]);
+        assert_eq!(unknown, ExitCode::from(2));
+        let query_help = super::run(&[OsString::from("query"), OsString::from("--help")]);
+        assert_eq!(query_help, ExitCode::SUCCESS);
     }
 
     #[cfg(unix)]

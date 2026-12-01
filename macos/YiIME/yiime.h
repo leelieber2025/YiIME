@@ -10,6 +10,7 @@ bool yiime_key(Ime *ime, uint32_t ch);
 bool yiime_insert_text(Ime *ime, const char *text);
 void yiime_shift_tap(Ime *ime);
 void yiime_commit_code(Ime *ime);
+bool yiime_select(Ime *ime, uint32_t index);
 bool yiime_active(const Ime *ime);
 char *yiime_state(const Ime *ime);
 char *yiime_take_text(Ime *ime);

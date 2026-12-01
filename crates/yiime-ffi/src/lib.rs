@@ -8,7 +8,7 @@ use std::ffi::{CStr, CString, c_char};
 use std::sync::OnceLock;
 use yiime_core::{
     ApiSettings, ComposeOptions, Composer, Draft, Engine, Flushed, Learned, LetterAction,
-    LetterRules, MixedInput, Pick, RequestGate, classify_letter, is_literal_in_english,
+    LetterRules, MixedInput, Pick, Quotes, RequestGate, classify_letter, is_literal_in_english,
     literal_code, paging_direction,
 };
 
@@ -37,6 +37,7 @@ pub struct Ime {
     draft: Draft,
     english: bool,
     learned: Learned,
+    quotes: Quotes,
     /// Pending translation; kept when the session text is taken (see [`yiime_begin_request`]).
     requests: RequestGate,
 }
@@ -178,12 +179,14 @@ impl Ime {
             }
             _ if self.active() && !ch.is_control() => {
                 self.flush_all();
-                let text = yiime_core::full_width(
-                    ch,
-                    self.draft.text().ends_with(|c: char| c.is_ascii_digit()),
-                )
-                .map(str::to_owned)
-                .unwrap_or_else(|| ch.to_string());
+                let text = self
+                    .quotes
+                    .punctuate(
+                        ch,
+                        self.draft.text().ends_with(|c: char| c.is_ascii_digit()),
+                    )
+                    .map(str::to_owned)
+                    .unwrap_or_else(|| ch.to_string());
                 self.draft.insert(&text);
                 true
             }
@@ -221,6 +224,15 @@ impl Ime {
             self.draft.insert(&letters);
         }
         self.set_code(String::new());
+    }
+    /// Picks the `index`th candidate on the current page (0-based).
+    pub fn select(&mut self, index: usize) -> bool {
+        if let Some(pick) = self.composer.candidate_at(index) {
+            self.take_pick(pick);
+            true
+        } else {
+            false
+        }
     }
     /// Ends the session and returns the Chinese text to commit (a pending code is committed whole,
     /// segment by segment).
@@ -399,6 +411,15 @@ pub unsafe extern "C" fn yiime_shift_tap(ime: *mut Ime) {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn yiime_commit_code(ime: *mut Ime) {
     unsafe { guard_ime(ime, (), Ime::commit_code) }
+}
+
+/// Picks the `index`th candidate on the current page (0-based).
+///
+/// # Safety
+/// `ime` comes from [`yiime_new`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn yiime_select(ime: *mut Ime, index: u32) -> bool {
+    unsafe { guard_ime(ime, false, |ime| ime.select(index as usize)) }
 }
 
 /// # Safety
@@ -585,6 +606,19 @@ mod tests {
         assert!(ime.code().is_empty());
         typed(&mut ime, "zhongguox.");
         assert_eq!(ime.take_text(), format!("中国{leftover}，中国{leftover}。"));
+    }
+
+    #[test]
+    fn select_picks_the_page_candidate_and_quotes_alternate() {
+        let mut ime = Ime::default();
+        typed(&mut ime, "q");
+        assert!(ime.select(0));
+        assert_eq!(ime.draft(), "我");
+        assert!(ime.key('"'));
+        assert!(ime.draft().ends_with('“'));
+        assert!(ime.key('"'));
+        assert!(ime.draft().ends_with('”'));
+        assert!(!ime.select(9));
     }
 
     #[test]

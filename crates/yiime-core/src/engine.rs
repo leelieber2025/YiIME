@@ -82,13 +82,9 @@ impl Composer {
         self.page_size = size;
         // Shuangpin with an odd key count ends in a bare initial: show the candidates of the
         // complete syllables, each leaving that key to compose on.
-        let pending = match options.shuangpin {
-            Some(_) if code.replace('\'', "").len() % 2 == 1 => code.chars().last(),
-            _ => None,
-        };
-        let complete_keys = match options.shuangpin {
-            Some(_) => &code[..code.len() - pending.map_or(0, char::len_utf8)],
-            None => code.as_str(),
+        let (complete_keys, pending) = match options.shuangpin {
+            Some(_) => shuangpin_complete_and_pending(&code),
+            None => (code.as_str(), None),
         };
         let lookup = match options.shuangpin {
             _ if code.is_empty() => None,
@@ -143,7 +139,7 @@ impl Composer {
                 candidate.text = to_traditional(&candidate.text);
             }
             if !hint.is_empty() {
-                self.hints.insert(candidate.text.clone(), hint);
+                self.hints.entry(candidate.text.clone()).or_insert(hint);
             }
         }
         if options.traditional {
@@ -351,6 +347,19 @@ pub fn auto_commits_four(input: &MixedInput, code: &str) -> bool {
         && !input.pinyin_continues(code)
 }
 
+/// Complete shuangpin keys and the trailing pending initial, if the letter count is odd.
+/// Apostrophes are ignored when counting and cannot themselves be the pending key, so a
+/// trailing `'` after an odd letter (`nih'`) leaves `h` pending rather than `'`.
+pub fn shuangpin_complete_and_pending(code: &str) -> (&str, Option<char>) {
+    let letters = code.chars().filter(|&ch| ch != '\'').count();
+    if letters % 2 == 1 {
+        if let Some((index, ch)) = code.char_indices().rev().find(|(_, ch)| *ch != '\'') {
+            return (&code[..index], Some(ch));
+        }
+    }
+    (code, None)
+}
+
 /// The candidate to commit when the drawn page may be a key behind the logical code.
 ///
 /// Use the current page only when it belongs to `logical_code` and actually has that candidate.
@@ -472,5 +481,11 @@ mod tests {
         assert_eq!(pick.rest, "rfu");
         composer.set_code(&input, pick.rest, &options, &learned);
         assert_eq!(composer.code, "rfu");
+
+        assert_eq!(shuangpin_complete_and_pending("nih'"), ("ni", Some('h')));
+        assert_eq!(shuangpin_complete_and_pending("ni'"), ("ni'", None));
+        assert_eq!(shuangpin_complete_and_pending("n'"), ("", Some('n')));
+        composer.set_code(&input, "nih'".into(), &options, &learned);
+        assert!(composer.candidates.iter().all(|c| !c.rest.ends_with('\'')));
     }
 }

@@ -395,6 +395,38 @@ impl MixedInput {
         homophones
     }
 
+    /// Like [`Self::homophones`], keeping only words whose syllable boundaries include every
+    /// explicit `'` in this span, and optionally only common text.
+    fn homophones_for_span(
+        &self,
+        key: &str,
+        _code: &str,
+        start: usize,
+        end: usize,
+        forced: &[usize],
+        common_only: bool,
+    ) -> Vec<(Arc<str>, u64, Box<str>)> {
+        self.homophones(key)
+            .into_iter()
+            .filter(|(text, _, syllables)| {
+                if common_only && !is_common_text(text) {
+                    return false;
+                }
+                let inside: Vec<usize> = forced
+                    .iter()
+                    .copied()
+                    .filter(|offset| *offset > start && *offset < end)
+                    .map(|offset| offset - start)
+                    .collect();
+                if inside.is_empty() {
+                    return true;
+                }
+                let own = boundaries(syllables, ' ');
+                inside.iter().all(|offset| own.contains(offset))
+            })
+            .collect()
+    }
+
     /// Words for pinyin initials (at least two), with exactly that many syllables, sorted by
     /// frequency.
     fn abbreviation(&self, code: &str, limit: usize, min_weight: u64) -> Vec<Arc<str>> {
@@ -583,12 +615,28 @@ impl MixedInput {
     pub fn pinyin_continues(&self, code: &str) -> bool {
         let code = &*pinyin_spelling(code);
         let next = self.table.lower_bound(Side::Pinyin, code);
-        (next < self.table.key_count(Side::Pinyin)
-            && self.table.key(Side::Pinyin, next).starts_with(code))
-            || self
-                .frequency
-                .as_ref()
-                .is_some_and(|words| words.has_pinyin_prefix(code))
+        if next < self.table.key_count(Side::Pinyin)
+            && self.table.key(Side::Pinyin, next).starts_with(code)
+        {
+            return true;
+        }
+        if self
+            .frequency
+            .as_ref()
+            .is_some_and(|words| words.has_pinyin_prefix(code))
+        {
+            return true;
+        }
+        // Multi-syllable input (`taqu`, `taqub`) is not a single dictionary prefix, but typing on
+        // can still be pinyin. Short codes are left to the single-key prefix checks above so a
+        // three-letter Wubi code such as `aaz` is not treated as `a`+`a` plus a stray initial.
+        if code.len() < 4 || !code.bytes().all(|b| b.is_ascii_lowercase()) {
+            return false;
+        }
+        (0..=code.len()).rev().any(|end| {
+            !self.segmentations(&code[..end], &[]).is_empty()
+                && (end == code.len() || self.syllables().is_prefix(&code[end..]))
+        })
     }
 
     /// Whether swapping two adjacent letters could still give pinyin (typo correction).
@@ -821,9 +869,16 @@ impl MixedInput {
         }
         let exact = !user.is_empty() || !wubi.is_empty() || !homophones.is_empty();
         // Only when the code is neither a Wubi code nor a pinyin word.
-        let spelled = !exact && code.len() >= 4 && code.bytes().all(|b| b.is_ascii_lowercase());
+        let multi_syllable = !wanted.is_empty()
+            || self
+                .segmentations(py, &wanted)
+                .iter()
+                .any(|ends| ends.len() >= 2);
+        let spelled = !exact
+            && (code.len() >= 4 || (multi_syllable && code.len() >= 2))
+            && code.bytes().all(|b| b.is_ascii_lowercase());
         let (sentence, partial) = if spelled {
-            self.segment_fallback(py, &wanted, page_size.max(1) * 2)
+            self.segment_fallback(py, &wanted, page_size.max(1) * 2, common_only)
         } else {
             (None, Vec::new())
         };
@@ -1200,6 +1255,43 @@ mod tests {
         );
         assert_eq!(full.candidates("xi'an", 9)[0].text, "西安");
         assert_eq!(boundaries("'xi''an'", '\''), vec![2]);
+    }
+
+    #[test]
+    fn segment_fallback_respects_explicit_separators_and_short_codes() {
+        let pinyin = "---\n...\n你\tni\t100\n先\txian\t90\n西安\txi an\t80\n你西安\tni xi an\t70\n我\two\t60\n啊\ta\t50\n";
+        let input = MixedInput::from_rime("", pinyin);
+        let texts = |code: &str| -> Vec<String> {
+            input
+                .candidates(code, 9)
+                .into_iter()
+                .map(|c| c.text)
+                .collect()
+        };
+        let split = texts("ni'xi'an");
+        assert_eq!(
+            split.first().map(String::as_str),
+            Some("你西安"),
+            "{split:?}"
+        );
+        assert!(
+            split.iter().all(|text| text != "你先"),
+            "ni'xi'an should not offer 你先, got {split:?}"
+        );
+        let short = texts("wo'a");
+        assert!(
+            short.iter().any(|text| text == "我"),
+            "wo'a should offer a leading 我, got {short:?}"
+        );
+    }
+
+    #[test]
+    fn five_letter_pinyin_continues_after_a_syllable_split() {
+        let pinyin = "---\n...\n他\tta\t100\n去\tqu\t90\n吧\tba\t80\n";
+        let input = MixedInput::from_rime("", pinyin);
+        assert!(input.pinyin_continues("taqu"));
+        assert!(input.pinyin_continues("taqub"));
+        assert!(!crate::pushes_fifth(&input, "taqu", 'b'));
     }
 
     #[test]

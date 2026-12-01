@@ -102,9 +102,16 @@ fn parse_export_line(line: &str) -> Option<ImportedWord> {
     // entries such as 维生素C, second column is the pinyin.
     if line.contains('\t') {
         let mut cols = line.split('\t');
-        let word = cols.next()?.trim();
-        let spelling = cols.next().unwrap_or("").trim();
-        if word.is_empty() || !word.chars().any(is_han) {
+        let first = cols.next()?.trim();
+        let second = cols.next().unwrap_or("").trim();
+        let (word, spelling) = if first.chars().any(is_han) {
+            (first, second)
+        } else if second.chars().any(is_han) {
+            (second, first)
+        } else {
+            return None;
+        };
+        if word.is_empty() || word.chars().any(char::is_whitespace) {
             return None;
         }
         let code = pinyin_code(spelling)?;
@@ -193,7 +200,7 @@ pub fn parse_scel(bytes: &[u8]) -> Result<Vec<ImportedWord>, &'static str> {
         String::from_utf16(&units).map_err(|_| "词库文件编码错误")
     };
     let mut syllables: Vec<Option<String>> = Vec::new();
-    while at < SCEL_WORDS {
+    while at + 4 <= SCEL_WORDS {
         let index = u16_at(at)?;
         let len = u16_at(at + 2)?;
         if len == 0 {
@@ -230,8 +237,12 @@ pub fn parse_scel(bytes: &[u8]) -> Result<Vec<ImportedWord>, &'static str> {
                 spelling.push(' ');
             }
             spelling.push_str(syl);
+            if spelling.len() > crate::MAX_CODE_LEN * 4 {
+                return Err("词库文件不完整");
+            }
         }
         at += pinyin_len;
+        let parsed = pinyin_code(&spelling).map(|code| (code, pinyin_syllables(&spelling)));
         for _ in 0..same {
             let word_len = u16_at(at)?;
             let word = text_at(at + 2, word_len)?;
@@ -244,8 +255,8 @@ pub fn parse_scel(bytes: &[u8]) -> Result<Vec<ImportedWord>, &'static str> {
             if word.is_empty() || !word.chars().all(is_han) {
                 continue;
             }
-            if let Some(code) = pinyin_code(&spelling) {
-                words.push(imported(word, code, pinyin_syllables(&spelling)));
+            if let Some((code, syllables)) = parsed.clone() {
+                words.push(imported(word, code, syllables));
             }
         }
     }
@@ -379,6 +390,11 @@ mod tests {
             parse_text_export_report("你好\tni hao\nbad line\n").skipped,
             1
         );
+        let swapped = parse_text_export_report("nihao\t你好\n");
+        assert_eq!(codes(&swapped.words), codes(&pairs(&[("你好", "nihao")])));
+        let spaced = parse_text_export_report("维生素 C\twei sheng su c\n你好\tni hao\n");
+        assert_eq!(codes(&spaced.words), codes(&pairs(&[("你好", "nihao")])));
+        assert_eq!(spaced.skipped, 1);
     }
 
     #[test]

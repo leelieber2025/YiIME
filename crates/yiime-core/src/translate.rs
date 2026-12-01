@@ -124,6 +124,7 @@ fn agent(bypass_proxy: bool) -> &'static ureq::Agent {
                 .try_proxy_from_env(proxy)
                 .timeout_connect(Duration::from_secs(5))
                 .max_idle_connections_per_host(2)
+                .redirects(0)
                 .build()
         };
         [build(true), build(false)]
@@ -330,7 +331,12 @@ fn cache_key(settings: &ApiSettings, source: &str) -> CacheKey {
     (
         settings.engine,
         profiles,
-        String::new(),
+        format!(
+            "a{}g{}d{}",
+            u8::from(!settings.azure_key.trim().is_empty()),
+            u8::from(!settings.google_key.trim().is_empty()),
+            u8::from(!settings.deepl_key.trim().is_empty())
+        ),
         settings.style,
         settings.custom.clone(),
         source.trim().to_owned(),
@@ -1175,9 +1181,13 @@ fn prewarm_targets(settings: &ApiSettings) -> Vec<(String, bool)> {
     if (settings.engine == Engine::Llm || settings.allow_fallback)
         && settings.validate_llm().is_ok()
     {
-        let url = settings.url.trim().to_owned();
-        let bypass = bypass_proxy(&url);
-        targets.push((url, bypass));
+        for profile in settings.llm_profiles() {
+            if profile.is_ready() {
+                let url = profile.url.trim().to_owned();
+                let bypass = bypass_proxy(&url);
+                targets.push((url, bypass));
+            }
+        }
     }
     targets
 }
@@ -2203,6 +2213,40 @@ Connection: close
 
         let _ = stop_tx.send(());
         handle.join().unwrap();
+    }
+
+    #[test]
+    fn cache_key_distinguishes_credential_presence_not_secrets() {
+        let empty = ApiSettings {
+            engine: Engine::Azure,
+            ..ApiSettings::default()
+        };
+        let mut with_azure = empty.clone();
+        with_azure.azure_key = "secret-azure-key".into();
+        let a = cache_key(&empty, "你好");
+        let b = cache_key(&with_azure, "你好");
+        assert_ne!(a, b);
+        assert!(
+            !format!("{b:?}").contains("secret-azure-key"),
+            "cache key must not include the secret"
+        );
+        with_azure.azure_key = "other-azure-key".into();
+        assert_eq!(b, cache_key(&with_azure, "你好"));
+    }
+
+    #[test]
+    fn prewarm_skips_empty_primary_and_includes_ready_backups() {
+        let mut settings = ApiSettings {
+            engine: Engine::Llm,
+            url: String::new(),
+            model: String::new(),
+            key: String::new(),
+            ..ApiSettings::default()
+        };
+        settings.backup_llm[0] = profile("http://127.0.0.1:9/v1", "m", "k", false);
+        let targets = prewarm_targets(&settings);
+        assert!(!targets.iter().any(|(url, _)| url.is_empty()));
+        assert_eq!(targets, vec![("http://127.0.0.1:9/v1".into(), true)]);
     }
 
     fn profile(url: &str, model: &str, key: &str, disable_thinking: bool) -> crate::LlmProfile {

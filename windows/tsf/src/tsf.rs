@@ -887,6 +887,13 @@ impl TextService {
         }
     }
 }
+/// Outcome of [`TextService::handshake_existing_service`].
+enum ServiceHandshake {
+    Accepted,
+    Rejected,
+    TimedOut,
+}
+
 /// A running shared input-box service started from `exe` that this application may use: its
 /// window and process id. Windows of other executables (another version, or anything imitating
 /// the title) and services of another user, session or integrity level, or elevated ones, are
@@ -1168,8 +1175,21 @@ impl TextService {
         {
             self.editor_pid.set(pid);
             self.starting_window.set(found);
-            self.allow_editor_foreground();
-            log(&format!("输入框服务已找到，等待就绪握手：pid={pid}"));
+            match self.handshake_existing_service(found, 0) {
+                ServiceHandshake::Accepted => {
+                    self.start_ready_timer();
+                    log(&format!("草稿框已打开（已连接到运行中的服务）：pid={pid}"));
+                }
+                ServiceHandshake::TimedOut => {
+                    self.reset_editor();
+                    log("输入框服务请求超时");
+                }
+                ServiceHandshake::Rejected => {
+                    self.editor_pid.set(0);
+                    self.starting_window.set(std::ptr::null_mut());
+                    log("草稿框：COPYDATA 被拒绝，继续等待已启动的进程");
+                }
+            }
         }
         let overdue = self
             .ready_deadline
@@ -1935,6 +1955,53 @@ impl TextService {
         self.private.set(Some(private));
         private
     }
+
+    /// WM_COPYDATA dwData=3 (caret) then WM_APP+2 (activate), the same handshake used when a
+    /// service window is already known at open_editor time.
+    fn handshake_existing_service(&self, window: HWND, first_key: u8) -> ServiceHandshake {
+        let pid = window_pid(window);
+        self.allow_editor_foreground();
+        let caret = self
+            .context
+            .borrow()
+            .as_ref()
+            .and_then(|context| self.caret_rect(context));
+        let mut rect = caret.map(|rect| [rect.left, rect.top, rect.right, rect.bottom]);
+        let packet = COPYDATASTRUCT {
+            dwData: 3,
+            cbData: if rect.is_some() { 16 } else { 0 },
+            lpData: rect
+                .as_mut()
+                .map_or(null_mut(), |rect| rect.as_mut_ptr() as _),
+        };
+        let mut result = 0usize;
+        let answered = unsafe {
+            SendMessageTimeoutW(
+                window,
+                WM_COPYDATA,
+                self.receiver.get() as usize,
+                &packet as *const _ as isize,
+                SMTO_ABORTIFHUNG,
+                yiime_core::REQUEST_TIMEOUT_MS,
+                &mut result,
+            ) != 0
+        };
+        if !answered {
+            self.health.borrow_mut().timed_out(pid);
+            log("输入框服务请求超时");
+            return ServiceHandshake::TimedOut;
+        }
+        self.health.borrow_mut().responded(pid);
+        let target = unsafe { GetForegroundWindow() } as usize;
+        if result != 0
+            && unsafe { PostMessageW(window, WM_APP + 2, target, first_key as isize) } != 0
+        {
+            ServiceHandshake::Accepted
+        } else {
+            ServiceHandshake::Rejected
+        }
+    }
+
     fn open_editor(&self, context: ITfContext, first_key: u8) -> bool {
         self.session_revision
             .set(self.session_revision.get().wrapping_add(1));
@@ -1998,7 +2065,6 @@ impl TextService {
             }
         }
         if !window.is_null() {
-            let pid = window_pid(window);
             self.allow_editor_foreground();
             *self.context.borrow_mut() = Some(context.clone());
             *self.session_document.borrow_mut() = unsafe { context.GetDocumentMgr() }.ok();
@@ -2009,47 +2075,20 @@ impl TextService {
             // Send the cursor rectangle synchronously first (an empty packet if unavailable, so the
             // editor positions itself); it also makes this receiver the service's current one.
             // Then activate asynchronously.
-            let mut rect = caret.map(|rect| [rect.left, rect.top, rect.right, rect.bottom]);
-            let packet = COPYDATASTRUCT {
-                dwData: 3,
-                cbData: if rect.is_some() { 16 } else { 0 },
-                lpData: rect
-                    .as_mut()
-                    .map_or(null_mut(), |rect| rect.as_mut_ptr() as _),
-            };
-            let mut result = 0usize;
-            let answered = unsafe {
-                SendMessageTimeoutW(
-                    window,
-                    WM_COPYDATA,
-                    self.receiver.get() as usize,
-                    &packet as *const _ as isize,
-                    SMTO_ABORTIFHUNG,
-                    yiime_core::REQUEST_TIMEOUT_MS,
-                    &mut result,
-                ) != 0
-            };
-            if !answered {
-                // Hung or busy: do not block the application; restart it on the next activation.
-                self.health.borrow_mut().timed_out(pid);
-                log("输入框服务请求超时");
-                self.reset_editor();
-                return false;
+            match self.handshake_existing_service(window, first_key) {
+                ServiceHandshake::Accepted => {
+                    self.start_ready_timer();
+                    log("草稿框已打开（已连接到运行中的服务）");
+                    return true;
+                }
+                ServiceHandshake::TimedOut => {
+                    self.reset_editor();
+                    return false;
+                }
+                ServiceHandshake::Rejected => {
+                    log("草稿框：COPYDATA 被拒绝，改启动新进程");
+                }
             }
-            self.health.borrow_mut().responded(pid);
-            let accepted = result != 0;
-            if accepted
-                && unsafe { PostMessageW(window, WM_APP + 2, target, first_key as isize) } != 0
-            {
-                self.start_ready_timer();
-                log("草稿框已打开（已连接到运行中的服务）");
-                return true;
-            }
-            log(if answered && !accepted {
-                "草稿框：COPYDATA 被拒绝，改启动新进程"
-            } else {
-                "草稿框：未能激活已有服务，改启动新进程"
-            });
             if let Some(child) = self.editor.borrow_mut().as_mut() {
                 let _ = child.kill();
             }
@@ -2521,6 +2560,17 @@ impl TextService {
             .is_none_or(|path| path.to_string_lossy().to_lowercase() != expected_path)
         {
             log("COPYDATA 被拒绝：发送方不是本机 YiIME.exe");
+            return false;
+        }
+        let Some(host) = crate::process_security::process_security(0) else {
+            log("COPYDATA 被拒绝：无法读取本进程安全属性");
+            return false;
+        };
+        if !yiime_core::may_share_service(
+            &host,
+            crate::process_security::process_security(pid).as_ref(),
+        ) {
+            log("COPYDATA 被拒绝：不能共享该输入框进程");
             return false;
         }
         self.editor_pid.set(pid);

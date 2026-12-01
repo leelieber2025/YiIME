@@ -96,7 +96,7 @@ impl Shuangpin {
             (_, 'e') => &["e"],
             (_, 'i') => &["i"],
             (_, 'u') => &["u"],
-            (_, 'o') => &["o", "uo"],
+            (_, 'o') => &["uo", "o"],
             (_, 'q') => &["iu"],
             (_, 'r') => &["uan"],
             (_, 's') => &["ong", "iong"],
@@ -266,6 +266,12 @@ mod tests {
         assert_eq!(s.expand("ni'h").as_deref(), Some("ni'h'"));
         assert_eq!(s.expand("xb").as_deref(), Some("xin'"));
         assert_eq!(s.expand("bq"), None, "biu is not a syllable");
+        // `o` is tried as `uo` first so `lo` is 落/罗 (luo), not the rare syllable `lo`.
+        assert_eq!(s.syllable('l', 'o').as_deref(), Some("luo"));
+        assert_eq!(s.expand("lo").as_deref(), Some("luo'"));
+        // bo/po/mo/fo/yo/wo have no `uo` syllable and still expand as `o`.
+        assert_eq!(s.syllable('b', 'o').as_deref(), Some("bo"));
+        assert_eq!(s.syllable('w', 'o').as_deref(), Some("wo"));
     }
 
     #[test]
@@ -276,6 +282,8 @@ mod tests {
         assert_eq!(s.expand("oaojoror").as_deref(), Some("a'an'er'er'"));
         assert_eq!(s.expand("lyvy").as_deref(), Some("lv'zhuai'"));
         assert_eq!(s.expand("xvlv").as_deref(), Some("xue'lue'"));
+        assert_eq!(s.syllable('l', 'o').as_deref(), Some("luo"));
+        assert_eq!(s.syllable('b', 'o').as_deref(), Some("bo"));
         assert!(s.is_key(';') && !Shuangpin::Xiaohe.is_key(';'));
     }
 
@@ -286,6 +294,7 @@ mod tests {
         assert_eq!(s.expand("by").as_deref(), Some("bing'"));
         assert_eq!(s.expand("uyvd").as_deref(), Some("shuai'zhuang'"));
         assert_eq!(s.expand("ahou").as_deref(), Some("ang'ou'"));
+        assert_eq!(s.syllable('l', 'o').as_deref(), Some("luo"));
         assert_eq!(Shuangpin::from_id("ziranma"), Some(s));
         assert_eq!(Shuangpin::from_id("quanpin"), None);
     }

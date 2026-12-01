@@ -38,7 +38,10 @@ pub(super) unsafe fn add_tray(hwnd: HWND, balloon: Option<&str>) {
     let mut data = unsafe { tray_data(hwnd) };
     data.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP | NIF_SHOWTIP;
     data.uCallbackMessage = WM_TRAY;
-    data.hIcon = unsafe { app_icon(GetSystemMetrics(SM_CXSMICON)) };
+    let (icon, owned) = unsafe { tray_icon(GetSystemMetrics(SM_CXSMICON)) };
+    data.hIcon = icon;
+    TRAY_ICON.store(icon as isize, Ordering::Relaxed);
+    TRAY_ICON_OWNED.store(owned, Ordering::Relaxed);
     copy_wide(&mut data.szTip, &tray_tip());
     if let Some(text) = balloon {
         data.uFlags |= NIF_INFO;
@@ -123,5 +126,23 @@ pub(super) unsafe fn tray_menu(hwnd: HWND) {
             }
             _ => {}
         }
+    }
+}
+
+unsafe fn tray_icon(size: i32) -> (HICON, bool) {
+    let icon = unsafe {
+        LoadImageW(
+            GetModuleHandleW(null()),
+            std::ptr::without_provenance::<u16>(1),
+            IMAGE_ICON,
+            size,
+            size,
+            LR_DEFAULTCOLOR,
+        ) as HICON
+    };
+    if icon.is_null() {
+        (unsafe { LoadIconW(null_mut(), IDI_APPLICATION) }, false)
+    } else {
+        (icon, true)
     }
 }

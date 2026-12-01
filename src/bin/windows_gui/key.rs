@@ -369,6 +369,14 @@ pub(super) unsafe extern "system" fn edit_proc(
             std::time::Instant::now(),
         );
         state.shift_tap.set(tap);
+    } else if msg == WM_LBUTTONDOWN
+        || msg == WM_MBUTTONDOWN
+        || msg == WM_RBUTTONDOWN
+        || msg == WM_KILLFOCUS
+    {
+        let mut tap = state.shift_tap.get();
+        tap.cancel();
+        state.shift_tap.set(tap);
     } else if msg == WM_KEYUP || msg == WM_SYSKEYUP {
         let mut tap = state.shift_tap.get();
         let tapped = tap.key_up(w as u32, std::time::Instant::now());

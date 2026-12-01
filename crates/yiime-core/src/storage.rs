@@ -17,11 +17,28 @@ pub fn write_atomically(path: &std::path::Path, bytes: &[u8]) -> bool {
         file.write_all(bytes)?;
         file.sync_all()
     });
-    if written.is_err() || std::fs::rename(&temp, path).is_err() {
+    if written.is_err() || !rename_replace(&temp, path) {
         let _ = std::fs::remove_file(&temp);
         return false;
     }
     true
+}
+
+/// `rename` over an existing file can fail briefly on Windows if another process has it open.
+fn rename_replace(temp: &std::path::Path, path: &std::path::Path) -> bool {
+    if std::fs::rename(temp, path).is_ok() {
+        return true;
+    }
+    #[cfg(windows)]
+    {
+        for _ in 0..8 {
+            std::thread::sleep(std::time::Duration::from_millis(15));
+            if std::fs::rename(temp, path).is_ok() {
+                return true;
+            }
+        }
+    }
+    false
 }
 
 pub(crate) fn lock(path: &std::path::Path) -> std::io::Result<std::fs::File> {
