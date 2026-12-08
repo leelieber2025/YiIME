@@ -13,6 +13,63 @@ struct UserWord {
 /// User words by code, most recent first.
 type UserWords = BTreeMap<String, Vec<UserWord>>;
 
+/// User words store: explicit entries from `user_words.txt` plus automatically derived Wubi-86
+/// 4-letter codes for multi-character user words, so imported pinyin lexicons also work in Wubi.
+#[derive(Default)]
+struct UserStore {
+    explicit: UserWords,
+    derived_wubi: BTreeMap<String, Vec<Arc<str>>>,
+}
+
+/// Standard Wubi-86 4-letter code for a multi-character word, derived from per-character full
+/// codes (2 chars: 2+2; 3 chars: 1+1+2; 4+ chars: 1+1+1+last1). Returns None for single characters
+/// or if any character lacks a Wubi full code.
+fn derive_wubi_code(table: &Table, text: &str) -> Option<String> {
+    let chars: Vec<char> = text.chars().collect();
+    let full = |ch: &char| table.codes_of(*ch).map(|codes| codes.1);
+    let take = |ch: &char, n: usize| {
+        let code = full(ch)?;
+        let part: String = code.chars().take(n).collect();
+        (part.len() == n).then_some(part)
+    };
+    match chars.len() {
+        0 | 1 => None,
+        2 => Some(take(&chars[0], 2)? + &take(&chars[1], 2)?),
+        3 => Some(take(&chars[0], 1)? + &take(&chars[1], 1)? + &take(&chars[2], 2)?),
+        _ => Some(
+            take(&chars[0], 1)?
+                + &take(&chars[1], 1)?
+                + &take(&chars[2], 1)?
+                + &take(chars.last()?, 1)?,
+        ),
+    }
+}
+
+fn rebuild_derived_wubi(table: &Table, explicit: &UserWords) -> BTreeMap<String, Vec<Arc<str>>> {
+    let mut derived: BTreeMap<String, Vec<Arc<str>>> = BTreeMap::new();
+    for (code, words) in explicit {
+        for word in words {
+            let Some(wb) = derive_wubi_code(table, &word.text) else {
+                continue;
+            };
+            if wb == *code {
+                continue;
+            }
+            if explicit
+                .get(&wb)
+                .is_some_and(|list| list.iter().any(|w| w.text == word.text))
+            {
+                continue;
+            }
+            let slot = derived.entry(wb).or_default();
+            if !slot.iter().any(|existing| existing == &word.text) {
+                slot.push(word.text.clone());
+            }
+        }
+    }
+    derived
+}
+
 /// Bundled dictionaries precompiled by `build.rs` (see `table.rs`).
 #[cfg(feature = "bundled")]
 static BUNDLED_INDEX: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/bundled.idx"));
@@ -58,7 +115,7 @@ pub struct MixedInput {
     table: Table,
     /// User words by code, ranked first under their code. Behind a lock so a running service can
     /// swap them in place ([`Self::set_user_words`]) without rebuilding the large lexicon.
-    user: RwLock<UserWords>,
+    user: RwLock<UserStore>,
     frequency: Option<FrequencyWords>,
     /// Large-lexicon initials index, built on first use so startup stays fast.
     abbreviations: OnceLock<Abbreviations>,
@@ -523,12 +580,17 @@ impl MixedInput {
 
     /// Merges supplementary Wubi words (skipping words already under the same code), then re-sorts
     /// by frequency; the original dictionary has higher frequencies and stays first.
-    pub fn with_extra_wubi(self, extra: &str) -> Self {
+    pub fn with_extra_wubi(mut self, extra: &str) -> Self {
         let mut wubi = self.table.decode(Side::Wubi);
         merge_extra(&mut wubi, parse_dictionary(extra, false));
         let pinyin = self.table.decode(Side::Pinyin);
+        let table = Table::from_owned(encode(&wubi, &pinyin));
+        {
+            let store = self.user.get_mut().unwrap_or_else(PoisonError::into_inner);
+            store.derived_wubi = rebuild_derived_wubi(&table, &store.explicit);
+        }
         Self {
-            table: Table::from_owned(encode(&wubi, &pinyin)),
+            table,
             user: self.user,
             frequency: self.frequency,
             abbreviations: OnceLock::new(),
@@ -536,15 +598,16 @@ impl MixedInput {
         }
     }
 
-    /// Candidates under one full Wubi code: user words first, then the dictionary by frequency.
+    /// Candidates under one full Wubi code: explicit user words first, then built-in dictionary by
+    /// frequency, then Wubi codes auto-derived from imported pinyin user words.
     fn wubi_slot(&self, code: &str) -> Vec<(Arc<str>, u64)> {
-        let words = self.user_words();
-        self.wubi_slot_in(&words, code)
+        let store = self.user_words();
+        self.wubi_slot_in(&store, code)
     }
 
-    fn wubi_slot_in(&self, words: &UserWords, code: &str) -> Vec<(Arc<str>, u64)> {
-        let user = words.get(code);
-        let mut slot: Vec<(Arc<str>, u64)> = user
+    fn wubi_slot_in(&self, store: &UserStore, code: &str) -> Vec<(Arc<str>, u64)> {
+        let explicit = store.explicit.get(code);
+        let mut slot: Vec<(Arc<str>, u64)> = explicit
             .into_iter()
             .flatten()
             .map(|word| (word.text.clone(), u64::MAX))
@@ -553,10 +616,17 @@ impl MixedInput {
             self.table
                 .get(Side::Wubi, code)
                 .filter(|entry| {
-                    user.is_none_or(|words| !words.iter().any(|word| &*word.text == entry.text))
+                    explicit.is_none_or(|words| !words.iter().any(|word| &*word.text == entry.text))
                 })
                 .map(|entry| (Arc::from(entry.text), entry.weight)),
         );
+        if let Some(derived) = store.derived_wubi.get(code) {
+            for text in derived {
+                if !slot.iter().any(|(existing, _)| existing == text) {
+                    slot.push((text.clone(), 1));
+                }
+            }
+        }
         slot
     }
 
@@ -573,8 +643,22 @@ impl MixedInput {
                 codes.insert(key);
             }
         }
-        let user = self.user_words();
-        for key in user
+        let store = self.user_words();
+        for key in store
+            .explicit
+            .range::<str, _>((
+                std::ops::Bound::Included(prefix),
+                std::ops::Bound::Unbounded,
+            ))
+            .map(|(key, _)| key.as_str())
+            .take_while(|key| key.starts_with(prefix))
+        {
+            if keep(key) {
+                codes.insert(key);
+            }
+        }
+        for key in store
+            .derived_wubi
             .range::<str, _>((
                 std::ops::Bound::Included(prefix),
                 std::ops::Bound::Unbounded,
@@ -588,7 +672,7 @@ impl MixedInput {
         }
         codes
             .into_iter()
-            .flat_map(|code| self.wubi_slot_in(&user, code))
+            .flat_map(|code| self.wubi_slot_in(&store, code))
             .collect()
     }
 
@@ -622,8 +706,9 @@ impl MixedInput {
     /// Merges user words (`word code` per line, whitespace-separated, `#` starts a comment), ranked
     /// first under their code.
     pub fn with_user_words(mut self, contents: &str) -> Self {
-        let user = self.user.get_mut().unwrap_or_else(PoisonError::into_inner);
-        parse_user_words(user, contents);
+        let store = self.user.get_mut().unwrap_or_else(PoisonError::into_inner);
+        parse_user_words(&mut store.explicit, contents);
+        store.derived_wubi = rebuild_derived_wubi(&self.table, &store.explicit);
         self
     }
 
@@ -631,12 +716,16 @@ impl MixedInput {
     /// place: a running service picks up an import or an edited user_words.txt without
     /// restarting, and every holder of this dictionary sees the new words.
     pub fn set_user_words(&self, contents: &str) {
-        let mut user = UserWords::new();
-        parse_user_words(&mut user, contents);
-        *self.user.write().unwrap_or_else(PoisonError::into_inner) = user;
+        let mut explicit = UserWords::new();
+        parse_user_words(&mut explicit, contents);
+        let derived_wubi = rebuild_derived_wubi(&self.table, &explicit);
+        *self.user.write().unwrap_or_else(PoisonError::into_inner) = UserStore {
+            explicit,
+            derived_wubi,
+        };
     }
 
-    fn user_words(&self) -> RwLockReadGuard<'_, UserWords> {
+    fn user_words(&self) -> RwLockReadGuard<'_, UserStore> {
         self.user.read().unwrap_or_else(PoisonError::into_inner)
     }
 
@@ -701,6 +790,12 @@ impl MixedInput {
         })
     }
 
+    /// Standard Wubi-86 4-letter code for a multi-character word, derived from per-character full
+    /// codes (2 chars: 2+2; 3 chars: 1+1+2; 4+ chars: 1+1+1+last1).
+    pub fn wubi_code(&self, text: &str) -> Option<String> {
+        derive_wubi_code(&self.table, text)
+    }
+
     /// Wubi code hint for a character or word: the full code (`toln`), or `shortest/full` when a
     /// short code exists (`r/rqyy`). None if not in the dictionary.
     pub fn wubi_hint(&self, text: &str) -> Option<String> {
@@ -713,20 +808,7 @@ impl MixedInput {
                 format!("{short}/{full}")
             });
         }
-        let full = |ch: &char| self.table.codes_of(*ch).map(|codes| codes.1);
-        let take =
-            |ch: &char, n: usize| full(ch).map(|code| code.chars().take(n).collect::<String>());
-        let code = match chars.len() {
-            0 | 1 => return None,
-            2 => take(&chars[0], 2)? + &take(&chars[1], 2)?,
-            3 => take(&chars[0], 1)? + &take(&chars[1], 1)? + &take(&chars[2], 2)?,
-            _ => {
-                take(&chars[0], 1)?
-                    + &take(&chars[1], 1)?
-                    + &take(&chars[2], 1)?
-                    + &take(chars.last()?, 1)?
-            }
-        };
+        let code = derive_wubi_code(&self.table, text)?;
         let known = self
             .wubi_slot(&code)
             .iter()
@@ -847,6 +929,7 @@ impl MixedInput {
         // Wubi first or pinyin first, they never rank behind built-in words.
         let user: Vec<Arc<str>> = self
             .user_words()
+            .explicit
             .get(&code)
             .into_iter()
             .flatten()
@@ -1229,6 +1312,14 @@ mod tests {
         assert_eq!(precompiled.abbreviations, built.abbreviations);
         // Any other content falls back to building the index at load time.
         assert!(crate::table::decode_frost(FROST_INDEX, b"x\tx\t1\tx\n").is_none());
+        // Curated scientific terms merged into YiIME-words.txt are reachable in both Wubi and pinyin.
+        let full = MixedInput::bundled().with_frequency_words(raw);
+        assert!(full.candidates("fikh", 9).iter().any(|c| c.text == "示踪"));
+        assert!(
+            full.candidates("shizong", 9)
+                .iter()
+                .any(|c| c.text == "示踪")
+        );
     }
 
     #[test]
@@ -1576,5 +1667,29 @@ mod tests {
             .collect();
         assert!(corr.contains(&"西安".to_owned()), "{corr:?}");
         assert!(!corr.contains(&"先".to_owned()), "{corr:?}");
+    }
+
+    #[test]
+    fn imported_pinyin_user_word_derives_wubi_code() {
+        let wubi = "...\n示\tfi\t50\n示\tfiu\t89\n踪\tkhp\t19\n踪\tkhpi\t19\n过滤嘴\tfikh\t85900\n";
+        let input = MixedInput::from_rime(wubi, "...\n").with_user_words("示踪 shizong shi zong\n");
+        assert_eq!(input.wubi_code("示踪").as_deref(), Some("fikh"));
+        assert_eq!(input.wubi_hint("示踪").as_deref(), Some("fikh"));
+        let wubi_cands: Vec<_> = input
+            .candidates("fikh", 9)
+            .into_iter()
+            .map(|c| (c.text, c.source))
+            .collect();
+        // Built-in high-frequency Wubi entry stays first; derived user word follows.
+        assert_eq!(
+            wubi_cands,
+            vec![
+                ("过滤嘴".to_owned(), Source::Wubi),
+                ("示踪".to_owned(), Source::Wubi),
+            ]
+        );
+        // Live reload via set_user_words updates derived Wubi codes too.
+        input.set_user_words("");
+        assert!(!input.candidates("fikh", 9).iter().any(|c| c.text == "示踪"));
     }
 }

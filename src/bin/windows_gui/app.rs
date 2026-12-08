@@ -774,7 +774,11 @@ fn user_words_path() -> Option<PathBuf> {
 /// Records a pick (unless learning is off).
 fn remember_pick(state: &State, code: &str, word: &str) {
     if !SELF_TEST.load(Ordering::Relaxed) && option(Flag::Learn) && !state.private_field.get() {
-        state.learned.borrow_mut().record_with_phrase(code, word);
+        let input = state.input.borrow();
+        state
+            .learned
+            .borrow_mut()
+            .record_with_phrase_wubi(code, word, |phrase| input.wubi_code(phrase));
     }
 }
 fn hint(state: &State) -> &'static str {

@@ -299999,3 +299999,1687 @@
 龟龄鹤算	gui ling he suan	0	qhpt
 龟龙之图	gui long zhi tu	0	qdpl
 龟龙麟凤	gui long lin feng	0	qdym
+# --- 以下为现代生物科研补充词条（tools/bio_curated_terms.txt） ---
+一型胶原	yi xing jiao yuan	25	gged
+一抗	yi kang	25	ggry
+一碳代谢	yi tan dai xie	25	gdwy
+三代测序	san dai ce xu	25	dwiy
+三叉神经节	san cha shen jing jie	25	dcpa
+三点弯曲	san dian wan qu	25	dhym
+三箱社交	san xiang she jiao	25	dtpu
+三系分化	san xi fen hua	25	dtww
+三级淋巴结构	san ji lin ba jie gou	25	dxis
+三维培养	san wei pei yang	25	dxfu
+三维打印	san wei da yin	25	dxrq
+三维脑图谱	san wei nao tu pu	25	dxey
+上下游环路	shang xia you huan lu	25	hgik
+上丘	shang qiu	25	hhrg
+上位性	shang wei xing	25	hwnt
+上样缓冲液	shang yang huan chong ye	25	hsxi
+上皮间质转化	shang pi jian zhi zhuan hua	25	hhuw
+上调基因	shang tiao ji yin	25	hyal
+下丘	xia qiu	25	ghrg
+下游靶基因	xia you ba ji yin	25	gial
+下调基因	xia tiao ji yin	25	gyal
+不完全显性	bu wan quan xian xing	25	gpwn
+不对称分裂	bu dui cheng fen lie	25	gctg
+不对称细胞分裂	bu dui cheng xi bao fen lie	25	gctg
+不脱钙切片	bu tuo gai qie pian	25	geqt
+丙二酰化	bing er xian hua	25	gfsw
+丝氨酸苏氨酸激酶	si an suan su an suan ji mei	25	xrss
+丝素蛋白	si su dan bai	25	xgnr
+中央杏仁核	zhong yang xing ren he	25	kmss
+中心体	zhong xin ti	25	knws
+中性粒细胞胞外诱捕网	zhong xing li xi bao bao wai you bu wang	25	knom
+中枢耐受	zhong shu nai shou	25	ksde
+中缝背核	zhong feng bei he	25	kxus
+中间神经元	zhong jian shen jing yuan	25	kupf
+中间纤维	zhong jian xian wei	25	kuxx
+串联质谱	chuan lian zhi pu	25	kbry
+临床级干细胞	lin chuang ji gan xi bao	25	jyxe
+临界骨缺损	lin jie gu que sun	25	jlmr
+主坐标分析	zhu zuo biao fen xi	25	ywss
+主效应	zhu xiao ying	25	yuyi
+主要组织相容性复合体	zhu yao zu zhi xiang rong xing fu he ti	25	ysxw
+乙二胺四乙酸	yi er an si yi suan	25	nfes
+乙酰化蛋白质组	yi xian hua dan bai zhi zu	25	nswx
+乙酰胆碱探针	yi xian dan jian tan zhen	25	nseq
+乙酰转移酶	yi xian zhuan yi mei	25	nsls
+乳酸化	ru suan hua	25	eswx
+二代测序	er dai ce xu	25	fwiy
+二型胶原	er xing jiao yuan	25	fged
+二抗	er kang	25	fgry
+二氧化碳培养箱	er yang hua tan pei yang xiang	25	frwt
+二甲亚砜	er jia ya feng	25	flgd
+二硫苏糖醇	er liu su tang chun	25	fdas
+五羟色胺	wu qiang se an	25	guqe
+五羟色胺能	wu qiang se an neng	25	guqc
+亚细胞定位	ya xi bao ding wei	25	gxew
+亚细胞定位预测	ya xi bao ding wei yu ce	25	gxei
+亚群细分	ya qun xi fen	25	gvxw
+交互效应	jiao hu xiao ying	25	uguy
+交叉反应	jiao cha fan ying	25	ucry
+交叉呈递	jiao cha cheng di	25	ucku
+交叉提呈	jiao cha ti cheng	25	ucrk
+交叉遗传策略	jiao cha yi chuan ce lue	25	uckl
+交感神经支配	jiao gan shen jing zhi pei	25	udps
+交感神经节	jiao gan shen jing jie	25	udpa
+产物纯化	chan wu chun hua	25	utxw
+亲和力成熟	qin he li cheng shu	25	utly
+亲和层析	qin he ceng xi	25	utns
+人工骨	ren gong gu	25	wame
+人源化小鼠	ren yuan hua xiao shu	25	wiwv
+人源化抗体	ren yuan hua kang ti	25	wiww
+人源肿瘤异种移植	ren yuan zhong liu yi zhong yi zhi	25	wies
+从头测序	cong tou ce xu	25	wuiy
+从头组装	cong tou zu zhuang	25	wuxu
+从头设计	cong tou she ji	25	wuyy
+他莫昔芬	ta mo xi fen	25	waaa
+代谢偶联	dai xie ou lian	25	wywb
+代谢免疫	dai xie mian yi	25	wyqu
+代谢流	dai xie liu	25	wyiy
+代谢流分析	dai xie liu fen xi	25	wyis
+代谢示踪	dai xie shi zong	25	wyfk
+代谢组	dai xie zu	25	wyxe
+代谢组学	dai xie zu xue	25	wyxi
+代谢重编程	dai xie chong bian cheng	25	wytt
+伏隔核	fu ge he	25	wbsy
+传代培养	chuan dai pei yang	25	wwfu
+伤害性感受器	shang hai xing gan shou qi	25	wpnk
+伪时间	wei shi jian	25	wjuj
+伪狂犬病毒	wei kuang quan bing du	25	wqdg
+伽马振荡	ga ma zhen dang	25	wcra
+位置细胞	wei zhi xi bao	25	wlxe
+低免疫原性	di mian yi yuan xing	25	wqun
+低温高速离心机	di wen gao su li xin ji	25	wiys
+低质量细胞	di zhi liang xi bao	25	wrje
+低质量过滤	di zhi liang guo lv	25	wrji
+体细胞突变	ti xi bao tu bian	25	wxey
+体细胞重编程	ti xi bao chong bian cheng	25	wxet
+体细胞高频突变	ti xi bao gao pin tu bian	25	wxey
+体视显微镜	ti shi xian wei jing	25	wpjq
+促炎因子	cu yan yin zi	25	wolb
+促炎巨噬细胞	cu yan ju shi xi bao	25	woae
+信使核糖核酸	xin shi he tang he suan	25	wwss
+信使核糖核酸疫苗	xin shi he tang he suan yi miao	25	wwsa
+信号流分析	xin hao liu fen xi	25	wkis
+信号肽预测	xin hao tai yu ce	25	wkei
+信号通路	xin hao tong lu	25	wkck
+倒置显微镜	dao zhi xian wei jing	25	wljq
+假发现率	jia fa xian lv	25	wngy
+假型狂犬病毒	jia xing kuang quan bing du	25	wgqg
+偶联药物	ou lian yao wu	25	wbat
+先导编辑	xian dao bian ji	25	tnxl
+光交联水凝胶	guang jiao lian shui ning jiao	25	iube
+光漂白	guang piao bai	25	iirr
+光漂白恢复	guang piao bai hui fu	25	iirt
+光片显微镜	guang pian xian wei jing	25	itjq
+光系统	guang xi tong	25	itxy
+光纤光度法	guang xian guang du fa	25	ixii
+光纤埋置	guang xian mai zhi	25	ixfl
+光纤记录	guang xian ji lu	25	ixyv
+光谱流式	guang pu liu shi	25	iyia
+光遗传	guang yi chuan	25	ikwf
+光遗传学	guang yi chuan xue	25	ikwi
+光遗传抑制	guang yi chuan yi zhi	25	ikwr
+光遗传激活	guang yi chuan ji huo	25	ikwi
+克隆分析	ke long fen xi	25	dbws
+克隆型	ke long xing	25	dbga
+克隆形成	ke long xing cheng	25	dbgd
+克隆扩增	ke long kuo zeng	25	dbrf
+克隆扩张	ke long kuo zhang	25	dbrx
+克隆无能	ke long wu neng	25	dbfc
+克隆清除	ke long qing chu	25	dbib
+克隆演化	ke long yan hua	25	dbiw
+克隆竞争	ke long jing zheng	25	dbuq
+克隆载体	ke long zai ti	25	dbfw
+克隆追踪	ke long zhui zong	25	dbwk
+克隆造血	ke long zao xue	25	dbtt
+免疫代谢	mian yi dai xie	25	quwy
+免疫佐剂	mian yi zuo ji	25	quwy
+免疫共沉淀	mian yi gong chen dian	25	quai
+免疫印迹	mian yi yin ji	25	quqy
+免疫原性细胞死亡	mian yi yuan xing xi bao si wang	25	qudy
+免疫失衡	mian yi shi heng	25	qurt
+免疫平衡	mian yi ping heng	25	qugt
+免疫微环境	mian yi wei huan jing	25	qutf
+免疫检查点	mian yi jian cha dian	25	qush
+免疫检查点抑制剂	mian yi jian cha dian yi zhi ji	25	qusy
+免疫检查点阻断	mian yi jian cha dian zu duan	25	quso
+免疫沉淀	mian yi chen dian	25	quii
+免疫浸润	mian yi jin run	25	quii
+免疫清除	mian yi qing chu	25	quib
+免疫激活	mian yi ji huo	25	quii
+免疫电镜	mian yi dian jing	25	qujq
+免疫稳态	mian yi wen tai	25	qutd
+免疫突触	mian yi tu chu	25	qupq
+免疫组库	mian yi zu ku	25	quxy
+免疫组库测序	mian yi zu ku ce xu	25	quxy
+免疫细胞募集	mian yi xi bao mu ji	25	quxw
+免疫细胞化学	mian yi xi bao hua xue	25	quxi
+免疫细胞极化	mian yi xi bao ji hua	25	quxw
+免疫细胞浸润	mian yi xi bao jin run	25	quxi
+免疫细胞耗竭	mian yi xi bao hao jie	25	quxu
+免疫编辑	mian yi bian ji	25	quxl
+免疫耗竭	mian yi hao jie	25	qudu
+免疫荧光	mian yi ying guang	25	quai
+免疫衰老	mian yi shuai lao	25	quyf
+免疫调控	mian yi tiao kong	25	quyr
+免疫豁免	mian yi huo mian	25	qupq
+免疫豁免区	mian yi huo mian qu	25	qupa
+免疫逃逸	mian yi tao yi	25	quiq
+免疫逃避	mian yi tao bi	25	quin
+全人源抗体	quan ren yuan kang ti	25	wwiw
+全基因组关联分析	quan ji yin zu guan lian fen xi	25	wals
+全基因组测序	quan ji yin zu ce xu	25	waly
+全外显子测序	quan wai xian zi ce xu	25	wqjy
+全局比对	quan ju bi dui	25	wnxc
+全细胞记录	quan xi bao ji lu	25	wxev
+全能干细胞	quan neng gan xi bao	25	wcfe
+全脑图谱	quan nao tu pu	25	wely
+全脑成像	quan nao cheng xiang	25	wedw
+全脑投射	quan nao tou she	25	wert
+全脑示踪	quan nao shi zong	25	wefk
+全转录组测序	quan zhuan lu zu ce xu	25	wlvy
+共刺激分子	gong ci ji fen zi	25	agib
+共同淋系祖细胞	gong tong lin xi zu xi bao	25	amie
+共同髓系祖细胞	gong tong sui xi zu xi bao	25	amme
+共培养	gong pei yang	25	afud
+共抑制分子	gong yi zhi fen zi	25	arrb
+共抑制因子	gong yi zhi yin zi	25	arrb
+共显性	gong xian xing	25	ajnt
+共激活因子	gong ji huo yin zi	25	aiib
+共聚焦	gong ju jiao	25	abwy
+共聚焦显微镜	gong ju jiao xian wei jing	25	abwq
+共表达模块	gong biao da mo kuai	25	agdf
+共表达网络	gong biao da wang luo	25	agdx
+关键驱动基因	guan jian qu dong ji yin	25	uqcl
+兴奋性毒性	xing fen xing du xing	25	idnn
+兴奋性神经元	xing fen xing shen jing yuan	25	idnf
+兴奋性突触后电位	xing fen xing tu chu hou dian wei	25	idnw
+兴奋性突触后电流	xing fen xing tu chu hou dian liu	25	idni
+典型对应分析	dian xing dui ying fen xi	25	mgcs
+内体	nei ti	25	mwws
+内侧前额叶	nei ce qian e ye	25	mwuk
+内参基因	nei can ji yin	25	mcal
+内参蛋白	nei can dan bai	25	mcnr
+内嗅皮层	nei xiu pi ceng	25	mkhn
+内胚层	nei pei ceng	25	menf
+内质网应激	nei zhi wang ying ji	25	mrmi
+内质网自噬	nei zhi wang zi shi	25	mrmk
+冗余分析	rong yu fen xi	25	pwws
+农杆菌转化	nong gan jun zhuan hua	25	psaw
+冰冻切片	bing dong qie pian	25	uuat
+冰冻切片机	bing dong qie pian ji	25	uuas
+冷冻电子断层扫描	leng dong dian zi duan ceng sao miao	25	uujr
+冷痛敏	leng tong min	25	uutx
+冷肿瘤	leng zhong liu	25	ueuq
+冷胁迫	leng xie po	25	uerp
+冻存液	dong cun ye	25	udiy
+冻存管	dong cun guan	25	udtp
+凋亡小体	diao wang xiao ti	25	uyiw
+凋亡细胞清除	diao wang xi bao qing chu	25	uyxb
+凝胶电泳	ning jiao dian yong	25	ueji
+凝胶迁移	ning jiao qian yi	25	uett
+凝胶过滤	ning jiao guo lv	25	uefi
+分光光度计	fen guang guang du ji	25	wiiy
+分子伴侣介导自噬	fen zi ban lv jie dao zi shi	25	wbwk
+分子克隆	fen zi ke long	25	wbdb
+分子动力学	fen zi dong li xue	25	wbfi
+分子对接	fen zi dui jie	25	wbcr
+分子排阻层析	fen zi pai zu ceng xi	25	wbrs
+分子胶	fen zi jiao	25	wbeu
+分子钟	fen zi zhong	25	wbqk
+分层抽样	fen ceng chou yang	25	wnrs
+分支分析	fen zhi fen xi	25	wfws
+分散酶	fen san mei	25	wasg
+分选纯化	fen xuan chun hua	25	wtxw
+划痕实验	hua hen shi yan	25	aupc
+初始细胞	chu shi xi bao	25	pvxe
+剂量效应	ji liang xiao ying	25	yjuy
+前体细胞	qian ti xi bao	25	uwxe
+前扣带回	qian kou dai hui	25	urgl
+前额叶	qian e ye	25	upkf
+剪切动力学	jian qie dong li xue	25	uafi
+剪接位点	jian jie wei dian	25	urwh
+剪接体	jian jie ti	25	urws
+剪接因子	jian jie yin zi	25	urlb
+剪接比率	jian jie bi lv	25	urxy
+力学转导	li xue zhuan dao	25	liln
+功能预测	gong neng yu ce	25	acci
+加尾	jia wei	25	lknt
+加帽	jia mao	25	lkmh
+加权基因共表达网络	jia quan ji yin gong biao da wang luo	25	lsax
+加权网络	jia quan wang luo	25	lsmx
+动态光散射	dong tai guang san she	25	fdit
+包涵体	bao han ti	25	qiws
+化学突触	hua xue tu chu	25	wipq
+化学遗传	hua xue yi chuan	25	wikw
+化学遗传学	hua xue yi chuan xue	25	wiki
+化学遗传抑制	hua xue yi chuan yi zhi	25	wikr
+化学遗传激活	hua xue yi chuan ji huo	25	wiki
+化学重编程	hua xue chong bian cheng	25	witt
+十型胶原	shi xing jiao yuan	25	fged
+半干转	ban gan zhuan	25	uflf
+半数抑制浓度	ban shu yi zhi nong du	25	uory
+半数有效浓度	ban shu you xiao nong du	25	uody
+半桥粒	ban qiao li	25	usou
+协变量校正	xie bian liang jiao zheng	25	fyjg
+单克隆	dan ke long	25	udbt
+单克隆筛选	dan ke long shai xuan	25	udbt
+单分子荧光原位杂交	dan fen zi ying guang yuan wei za jiao	25	uwbu
+单核巨噬细胞	dan he ju shi xi bao	25	usae
+单核细胞募集	dan he xi bao mu ji	25	usxw
+单核苷酸多态性	dan he gan suan duo tai xing	25	usan
+单泛素化	dan fan su hua	25	uigw
+单盲	dan mang	25	ujyn
+单神经元重构	dan shen jing yuan chong gou	25	upxs
+单突触示踪	dan tu chu shi zong	25	upqk
+单突触输入	dan tu chu shu ru	25	upqt
+单突触输出	dan tu chu shu chu	25	upqb
+单细胞基础模型	dan xi bao ji chu mo xing	25	uxeg
+单细胞多组学	dan xi bao duo zu xue	25	uxei
+单细胞核测序	dan xi bao he ce xu	25	uxey
+单细胞测序	dan xi bao ce xu	25	uxey
+单细胞记录	dan xi bao ji lu	25	uxev
+单细胞转录组	dan xi bao zhuan lu zu	25	uxex
+单细胞转录组测序	dan xi bao zhuan lu zu ce xu	25	uxey
+单能性	dan neng xing	25	ucnt
+单菌落	dan jun luo	25	uaai
+单通道记录	dan tong dao ji lu	25	ucuv
+单酶切	dan mei qie	25	usav
+单链断裂	dan lian duan lie	25	uqog
+单颗粒冷冻电镜	dan ke li leng dong dian jing	25	ujoq
+卡那霉素	ka na mei su	25	hvfg
+卫星细胞	wei xing xi bao	25	bjxe
+印记基因	yin ji ji yin	25	qyal
+印迹细胞	yin ji xi bao	25	qyxe
+卵巢切除	luan chao qie chu	25	qvab
+卵裂	luan lie	25	qygq
+卵黄囊	luan huang nang	25	qagk
+压缩模量	ya suo mo liang	25	dxsj
+原代培养	yuan dai pei yang	25	dwfu
+原代细胞	yuan dai xi bao	25	dwxe
+原位杂交	yuan wei za jiao	25	dwvu
+原位注射	yuan wei zhu she	25	dwit
+原位瘤	yuan wei liu	25	dwuq
+原始态多能性	yuan shi tai duo neng xing	25	dvdn
+原子力显微镜	yuan zi li xian wei jing	25	dblq
+原核表达	yuan he biao da	25	dsgd
+原生质体	yuan sheng zhi ti	25	dtrw
+原肠胚	yuan chang pei	25	deeg
+原间隔序列	yuan jian ge xu lie	25	dubg
+去乙酰化	qu yi xian hua	25	fnsw
+去乙酰化酶	qu yi xian hua mei	25	fnss
+去分化	qu fen hua	25	fwwx
+去势模型	qu shi mo xing	25	frsg
+去批次	qu pi ci	25	fruq
+去泛素化	qu fan su hua	25	figw
+去泛素化酶	qu fan su hua mei	25	figs
+去甲基化	qu jia ji hua	25	flaw
+去甲基化酶	qu jia ji hua mei	25	flas
+去甲肾上腺素探针	qu jia shen shang xian su tan zhen	25	fljq
+去甲肾上腺素能	qu jia shen shang xian su neng	25	fljc
+去磷酸化	qu lin suan hua	25	fdsw
+去糖基化	qu tang ji hua	25	foaw
+参考映射	can kao ying she	25	cfjt
+参考转录组	can kao zhuan lu zu	25	cflx
+双光子	shuang guang zi	25	cibb
+双光子成像	shuang guang zi cheng xiang	25	cibw
+双光子显微镜	shuang guang zi xian wei jing	25	cibq
+双分子荧光互补	shuang fen zi ying guang hu bu	25	cwbp
+双因素方差分析	shuang yin su fang cha fen xi	25	clgs
+双抗治疗	shuang kang zhi liao	25	criu
+双特异性抗体	shuang te yi xing kang ti	25	ctnw
+双病毒策略	shuang bing du ce lue	25	cugl
+双相磷酸钙	shuang xiang lin suan gai	25	csdq
+双硫死亡	shuang liu si wang	25	cdgy
+双细胞	shuang xi bao	25	cxeq
+双细胞去除	shuang xi bao qu chu	25	cxeb
+双能射线吸收法	shuang neng she xian xi shou fa	25	ccti
+双荧光标记	shuang ying guang biao ji	25	caiy
+双荧光素酶	shuang ying guang su mei	25	cais
+双酶切	shuang mei qie	25	csav
+双链断裂	shuang lian duan lie	25	cqog
+反应性星形胶质细胞	fan ying xing xing xing jiao zhi xi bao	25	ryne
+反相层析	fan xiang ceng xi	25	rsns
+反转录	fan zhuan lu	25	rlvi
+反转录酶	fan zhuan lu mei	25	rlvs
+受体酪氨酸激酶	shou ti lao an suan ji mei	25	ewss
+受激拉曼散射	shou ji la man san she	25	eirt
+受试者工作特征曲线	shou shi zhe gong zuo te zheng qu xian	25	eyfx
+变异检测	bian yi jian ce	25	ynsi
+变异注释	bian yi zhu shi	25	ynit
+可变剪接	ke bian jian jie	25	syur
+可变剪接分析	ke bian jian jie fen xi	25	syus
+可注射水凝胶	ke zhu she shui ning jiao	25	site
+可溶性表达	ke rong xing biao da	25	sind
+可降解金属	ke jiang jie jin shu	25	sbqn
+同义突变	tong yi tu bian	25	mypy
+同位素示踪	tong wei su shi zong	25	mwgk
+同源基因映射	tong yuan ji yin ying she	25	miat
+同源建模	tong yuan jian mo	25	mivs
+同源搜索	tong yuan sou suo	25	mirf
+同源重组	tong yuan chong zu	25	mitx
+同源重组修复	tong yuan chong zu xiu fu	25	mitt
+同种异体骨	tong zhong yi ti gu	25	mtnm
+同窝对照	tong wo dui zhao	25	mpcj
+后生元	hou sheng yuan	25	rtfq
+周细胞	zhou xi bao	25	mxeq
+呼吸链	hu xi lian	25	kkql
+命运决定	ming yun jue ding	25	wfup
+命运图谱	ming yun tu pu	25	wfly
+和弦图	he xian tu	25	txlt
+和谐整合	he xie zheng he	25	tygw
+哈弗斯系统	ha fu si xi tong	25	kxax
+唯一分子标识符	wei yi fen zi biao shi fu	25	kgwt
+唯一比对	wei yi bi dui	25	kgxc
+嗅球	xiu qiu	25	ktgf
+嗜碱性粒细胞	shi jian xing li xi bao	25	kdne
+嘌呤霉素	piao ling mei su	25	kkfg
+器官发生	qi guan fa sheng	25	kpnt
+器官芯片	qi guan xin pian	25	kpat
+噬菌体展示	shi jun ti zhan shi	25	kawf
+噬菌体疗法	shi jun ti liao fa	25	kawi
+囊泡释放	nang pao shi fang	25	gity
+四倍体补偿	si bei ti bu chang	25	lwww
+四点弯曲	si dian wan qu	25	lhym
+回补实验	hui bu shi yan	25	lppc
+固有免疫	gu you mian yi	25	ldqu
+固有淋巴细胞	gu you lin ba xi bao	25	ldie
+固碳	gu tan	25	lddm
+图神经网络	tu shen jing wang luo	25	lpxx
+图聚类	tu ju lei	25	lbod
+圆二色谱	yuan er se pu	25	lfqy
+圈图	quan tu	25	lult
+在体电生理	zai ti dian sheng li	25	dwjg
+在体记录	zai ti ji lu	25	dwyv
+在体钙成像	zai ti gai cheng xiang	25	dwqw
+场电位	chang dian wei	25	fjwu
+坏死性凋亡	huai si xing diao wang	25	fgny
+坐骨神经损伤	zuo gu shen jing sun shang	25	wmpw
+培养瓶	pei yang ping	25	fuua
+基因克隆	ji yin ke long	25	aldb
+基因共表达	ji yin gong biao da	25	alad
+基因名转换	ji yin ming zhuan huan	25	alqr
+基因家族扩张	ji yin jia zu kuo zhang	25	alpx
+基因打靶	ji yin da ba	25	alra
+基因敲低	ji yin qiao di	25	alyw
+基因敲入	ji yin qiao ru	25	alyt
+基因敲除	ji yin qiao chu	25	alyb
+基因本体	ji yin ben ti	25	alsw
+基因模型	ji yin mo xing	25	alsg
+基因沉默	ji yin chen mo	25	alil
+基因注释	ji yin zhu shi	25	alit
+基因激活	ji yin ji huo	25	alii
+基因组印记	ji yin zu yin ji	25	alxy
+基因组浏览器	ji yin zu liu lan qi	25	alxk
+基因编辑	ji yin bian ji	25	alxl
+基因调控网络	ji yin tiao kong wang luo	25	alyx
+基因过表达	ji yin guo biao da	25	alfd
+基因集富集分析	ji yin ji fu ji fen xi	25	alws
+基因集打分	ji yin ji da fen	25	alww
+基序富集	ji xu fu ji	25	aypw
+基底外侧杏仁核	ji di wai ce xing ren he	25	ayqs
+基底节	ji di jie	25	ayab
+基质矿化	ji zhi kuang hua	25	ardw
+基质胶	ji zhi jiao	25	areu
+基质金属蛋白酶	ji zhi jin shu dan bai mei	25	arqs
+堆叠柱状图	dui die zhu zhuang tu	25	fcsl
+处理小体	chu li xiao ti	25	tgiw
+复制压力	fu zhi ya li	25	trdl
+复制叉	fu zhi cha	25	trcy
+复制性衰老	fu zhi xing shuai lao	25	trnf
+复制起点	fu zhi qi dian	25	trfh
+复极化	fu ji hua	25	tswx
+外侧缰核	wai ce jiang he	25	qwxs
+外周免疫耐受	wai zhou mian yi nai shou	25	qmqe
+外周神经	wai zhou shen jing	25	qmpx
+外周神经损伤	wai zhou shen jing sun shang	25	qmpw
+外周耐受	wai zhou nai shou	25	qmde
+外周血干细胞	wai zhou xue gan xi bao	25	qmte
+外显子组	wai xian zi zu	25	qjbx
+外显子组测序	wai xian zi zu ce xu	25	qjby
+外显子计数	wai xian zi ji shu	25	qjbo
+外显率	wai xian lv	25	qjyx
+外毒素	wai du su	25	qggx
+外胚层	wai pei ceng	25	qenf
+多光子显微镜	duo guang zi xian wei jing	25	qibq
+多克隆	duo ke long	25	qdbt
+多克隆位点	duo ke long wei dian	25	qdbh
+多克隆抗体	duo ke long kang ti	25	qdbw
+多功能酶标仪	duo gong neng mei biao yi	25	qacw
+多向分化	duo xiang fen hua	25	qtww
+多孔支架	duo kong zhi jia	25	qbfl
+多孔钛	duo kong tai	25	qbqd
+多巴胺探针	duo ba an tan zhen	25	qceq
+多巴胺能	duo ba an neng	25	qcec
+多序列比对	duo xu lie bi dui	25	qygc
+多效性	duo xiao xing	25	qunt
+多核巨细胞	duo he ju xi bao	25	qsae
+多比对	duo bi dui	25	qxcf
+多泡体	duo pao ti	25	qiws
+多特异性抗体	duo te yi xing kang ti	25	qtnw
+多突触示踪	duo tu chu shi zong	25	qpqk
+多组学	duo zu xue	25	qxip
+多组学整合	duo zu xue zheng he	25	qxiw
+多聚泛素化	duo ju fan su hua	25	qbiw
+多聚甲醛	duo ju jia quan	25	qbls
+多聚赖氨酸	duo ju lai an suan	25	qbgs
+多能干细胞	duo neng gan xi bao	25	qcfe
+多能性	duo neng xing	25	qcnt
+多能性维持	duo neng xing wei chi	25	qcnr
+多色流式	duo se liu shi	25	qqia
+多西环素	duo xi huan su	25	qsgg
+多通道记录	duo tong dao ji lu	25	qcuv
+多道移液器	duo dao yi ye qi	25	qutk
+多重免疫荧光	duo chong mian yi ying guang	25	qtqi
+多重共线性	duo chong gong xian xing	25	qtan
+多重检验校正	duo chong jian yan jiao zheng	25	qtsg
+多重耐药	duo chong nai yao	25	qtda
+大自噬	da zi shi	25	dtkt
+大规模扩增	da gui mo kuo zeng	25	dfsf
+大语言模型	da yu yan mo xing	25	dyyg
+天然免疫	tian ran mian yi	25	gqqu
+天狼星红染色	tian lang xing hong ran se	25	gqjq
+头朝向细胞	tou chao xiang xi bao	25	ufte
+奖赏环路	jiang shang huan lu	25	uigk
+套管埋置	tao guan mai zhi	25	dtfl
+始发态多能性	shi fa tai duo neng xing	25	vndn
+孔径分布	kong jing fen bu	25	btwd
+孔板	kong ban	25	bnsr
+孔隙率	kong xi lv	25	bbyx
+宏基因组	hong ji yin zu	25	palx
+宏基因组测序	hong ji yin zu ce xu	25	paly
+宏蛋白组	hong dan bai zu	25	pnrx
+宏转录组	hong zhuan lu zu	25	plvx
+定向分化	ding xiang fen hua	25	ptww
+定点突变	ding dian tu bian	25	phpy
+定量蛋白质组	ding liang dan bai zhi zu	25	pjnx
+实时荧光定量	shi shi ying guang ding liang	25	pjaj
+室下区	shi xia qu	25	pgaq
+室旁核	shi pang he	25	pusy
+室管膜细胞	shi guan mo xi bao	25	ptee
+容器化	rong qi hua	25	pkwx
+宿主抗移植物	su zhu kang yi zhi wu	25	pyrt
+密度图	mi du tu	25	pylt
+密度梯度离心	mi du ti du li xin	25	pysn
+密质骨	mi zhi gu	25	prme
+富集分数	fu ji fen shu	25	pwwo
+富集分析	fu ji fen xi	25	pwws
+富集气泡图	fu ji qi pao tu	25	pwrl
+对数转换	dui shu zhuan huan	25	colr
+对称细胞分裂	dui cheng xi bao fen lie	25	ctxg
+导水管周围灰质	dao shui guan zhou wei hui zhi	25	nitr
+封片	feng pian	25	ffth
+封闭液	feng bi ye	25	fuiy
+小动物活体成像	xiao dong wu huo ti cheng xiang	25	iftw
+小发夹核糖核酸	xiao fa jia he tang he suan	25	ings
+小干扰核糖核酸	xiao gan rao he tang he suan	25	ifrs
+小提琴图	xiao ti qin tu	25	irgl
+小胶质细胞活化	xiao jiao zhi xi bao huo hua	25	ierw
+小角散射	xiao jiao san she	25	iqat
+少突胶质前体细胞	shao tu jiao zhi qian ti xi bao	25	ipee
+少突胶质细胞	shao tu jiao zhi xi bao	25	ipee
+尖波涟漪	jian bo lian yi	25	iiii
+尾静脉注射	wei jing mai zhu she	25	nget
+局部场电位	ju bu chang dian wei	25	nufw
+局部比对	ju bu bi dui	25	nuxc
+局部环路	ju bu huan lu	25	nugk
+层次聚类	ceng ci ju lei	25	nubo
+层粘连蛋白	ceng nian lian dan bai	25	nolr
+山脊图	shan ji tu	25	milt
+岛叶	dao ye	25	qykf
+峰召回	feng zhao hui	25	mvlk
+峰基因关联	feng ji yin guan lian	25	malb
+嵌合抗原受体	qian he kang yuan shou ti	25	mwrw
+巢式扩增	chao shi kuo zeng	25	varf
+巨噬细胞募集	ju shi xi bao mu ji	25	akxw
+巨噬细胞极化	ju shi xi bao ji hua	25	akxw
+巨噬细胞清除	ju shi xi bao qing chu	25	akxb
+巨噬细胞重编程	ju shi xi bao chong bian cheng	25	akxt
+巨核红系祖细胞	ju he hong xi zu xi bao	25	asxe
+巨胞饮	ju bao yin	25	aeqn
+差异代谢物	cha yi dai xie wu	25	unwt
+差异剪接	cha yi jian jie	25	unur
+差异基因	cha yi ji yin	25	unal
+差异峰	cha yi feng	25	unmt
+差异标志基因	cha yi biao zhi ji yin	25	unsl
+差异甲基化位点	cha yi jia ji hua wei dian	25	unlh
+差异甲基化区域	cha yi jia ji hua qu yu	25	unlf
+差异蛋白	cha yi dan bai	25	unnr
+差异表达	cha yi biao da	25	ungd
+差异表达分析	cha yi biao da fen xi	25	ungs
+差示扫描量热	cha shi sao miao liang re	25	ufrr
+差速离心	cha su li xin	25	ugyn
+巴恩斯迷宫	ba en si mi gong	25	clap
+巴豆酰化	ba dou xian hua	25	cgsw
+干性丧失	gan xing sang shi	25	fnfr
+干性标志物	gan xing biao zhi wu	25	fnst
+干性维持	gan xing wei chi	25	fnxr
+干扰素刺激基因	gan rao su ci ji ji yin	25	frgl
+干旱胁迫	gan han xie po	25	fjer
+干热灭菌	gan re mie jun	25	frga
+干祖细胞	gan zu xi bao	25	fpxe
+干细胞制剂	gan xi bao zhi ji	25	fxey
+干细胞外泌体	gan xi bao wai mi ti	25	fxew
+干细胞干性	gan xi bao gan xing	25	fxen
+干细胞归巢	gan xi bao gui chao	25	fxev
+干细胞治疗	gan xi bao zhi liao	25	fxeu
+干细胞生态位	gan xi bao sheng tai wei	25	fxew
+干骺端	gan hou duan	25	fmum
+平板克隆	ping ban ke long	25	gsdb
+平行进化	ping xing jin hua	25	gtfw
+平衡缓冲液	ping heng huan chong ye	25	gtxi
+平衡选择	ping heng xuan ze	25	gttr
+广义线性模型	guang yi xian xing mo xing	25	yyxg
+序列比对	xu lie bi dui	25	ygxc
+库普弗细胞	ku pu fu xi bao	25	yuxe
+应激颗粒	ying ji ke li	25	yijo
+开放阅读框	kai fang yue du kuang	25	gyus
+异丙醇	yi bing chun	25	ngsg
+异位成骨	yi wei cheng gu	25	nwdm
+异物反应	yi wu fan ying	25	ntry
+异物巨细胞	yi wu ju xi bao	25	ntae
+异种骨	yi zhong gu	25	ntme
+弓状核	gong zhuang he	25	xusy
+引导核糖核酸	yin dao he tang he suan	25	xnss
+引导编辑	yin dao bian ji	25	xnxl
+弗氏佐剂	fu shi zuo ji	25	xqwy
+弦图	xian tu	25	xylt
+强力霉素	qiang li mei su	25	xlfg
+强启动子	qiang qi dong zi	25	xyfb
+强迫游泳	qiang po you yong	25	xrii
+归巢效应	gui chao xiao ying	25	jvuy
+形态发生	xing tai fa sheng	25	gdnt
+微同源介导末端连接	wei tong yuan jie dao mo duan lian jie	25	tmir
+微囊泡	wei nang pao	25	tgiq
+微孔板	wei kong ban	25	tbsr
+微小兴奋性突触后电流	wei xiao xing fen xing tu chu hou dian liu	25	tiii
+微核糖核酸	wei he tang he suan	25	tsos
+微流控	wei liu kong	25	tirp
+微流控芯片	wei liu kong xin pian	25	tirt
+微环境生态位	wei huan jing sheng tai wei	25	tgfw
+微环境重塑	wei huan jing chong su	25	tgfu
+微球	wei qiu	25	tmgf
+微电极阵列	wei dian ji zhen lie	25	tjsg
+微纳形貌	wei na xing mao	25	txge
+微自噬	wei zi shi	25	ttkt
+微载体培养	wei zai ti pei yang	25	tfwu
+微量分光光度计	wei liang fen guang guang du ji	25	tjwy
+微量注射	wei liang zhu she	25	tjit
+微量热泳动	wei liang re yong dong	25	tjrf
+德尔塔波	de er ta bo	25	tqfi
+心肌干细胞	xin ji gan xi bao	25	nefe
+心脏灌注	xin zang guan zhu	25	neii
+快周期细胞	kuai zhou qi xi bao	25	nmae
+快蓝	kuai lan	25	nnaj
+快速眼动睡眠	kuai su yan dong shui mian	25	nghh
+快速蛋白液相色谱	kuai su dan bai ye xiang se pu	25	ngny
+恐惧消退	kong ju xiao tui	25	aniv
+恐惧环路	kong ju huan lu	25	angk
+恒温培养箱	heng wen pei yang xiang	25	nift
+恒温摇床	heng wen yao chuang	25	niry
+恶性细胞识别	e xing xi bao shi bie	25	gnxk
+悬尾实验	xuan wei shi yan	25	enpc
+悬浮细胞	xuan fu xi bao	25	eixe
+感受态	gan shou tai	25	dedy
+感受态细胞	gan shou tai xi bao	25	dede
+感染复数	gan ran fu shu	25	dito
+感觉皮层	gan jue pi ceng	25	dihn
+感觉神经支配	gan jue shen jing zhi pei	25	dips
+慢周期细胞	man zhou qi xi bao	25	nmae
+慢性不可预测温和应激	man xing bu ke yu ce wen he ying ji	25	nngi
+慢性炎症	man xing yan zheng	25	nnou
+慢病毒	man bing du	25	nugx
+慢病毒载体	man bing du zai ti	25	nugw
+戊二醛	wu er quan	25	dfsg
+成体干细胞	cheng ti gan xi bao	25	dwfe
+成体神经发生	cheng ti shen jing fa sheng	25	dwpt
+成球实验	cheng qiu shi yan	25	dgpc
+成瘾行为	cheng yin xing wei	25	duty
+成纤维细胞生长因子	cheng xian wei xi bao sheng chang yin zi	25	dxxb
+成脂分化	cheng zhi fen hua	25	deww
+成血管	cheng xue guan	25	dttp
+成软骨分化	cheng ruan gu fen hua	25	dlmw
+成骨分化	cheng gu fen hua	25	dmww
+成骨前体细胞	cheng gu qian ti xi bao	25	dmue
+成骨成血管偶联	cheng gu cheng xue guan ou lian	25	dmdb
+成骨细胞	cheng gu xi bao	25	dmxe
+截短体	jie duan ti	25	ftws
+手动注释	shou dong zhu shi	25	rfit
+扩增子测序	kuo zeng zi ce xu	25	rfby
+批次效应	pi ci xiao ying	25	ruuy
+批间校正	pi jian jiao zheng	25	rusg
+技术重复	ji shu chong fu	25	rstt
+抑制性神经元	yi zhi xing shen jing yuan	25	rrnf
+抑制性突触后电位	yi zhi xing tu chu hou dian wei	25	rrnw
+抑制性突触后电流	yi zhi xing tu chu hou dian liu	25	rrni
+抑郁样行为	yi yu yang xing wei	25	rdsy
+投射神经元	tou she shen jing yuan	25	rtpf
+抗体亲和力	kang ti qin he li	25	rwul
+抗体依赖细胞毒性	kang ti yi lai xi bao du xing	25	rwwn
+抗体偶联药物	kang ti ou lian yao wu	25	rwwt
+抗原修复	kang yuan xiu fu	25	rdwt
+抗原加工	kang yuan jia gong	25	rdla
+抗原呈递	kang yuan cheng di	25	rdku
+抗原呈递细胞	kang yuan cheng di xi bao	25	rdke
+抗原提呈	kang yuan ti cheng	25	rdrk
+抗原表位	kang yuan biao wei	25	rdgw
+抗性基因	kang xing ji yin	25	rnal
+抗炎因子	kang yan yin zi	25	rolb
+抗炎巨噬细胞	kang yan ju shi xi bao	25	roae
+抗荧光淬灭封片剂	kang ying guang cui mie feng pian ji	25	raiy
+抗菌涂层	kang jun tu ceng	25	rain
+抗酒石酸酸性磷酸酶	kang jiu shi suan suan xing lin suan mei	25	rids
+报告基因	bao gao ji yin	25	rtal
+拉曼光谱	la man guang pu	25	rjiy
+拓扑相关结构域	tuo pu xiang guan jie gou yu	25	rrsf
+拔出实验	ba chu shi yan	25	rbpc
+拔牙窝愈合	ba ya wo yu he	25	rapw
+拟时序	ni shi xu	25	rjyc
+拟时序分析	ni shi xu fen xi	25	rjys
+拟时序轨迹	ni shi xu gui ji	25	rjyy
+拟胚体	ni pei ti	25	rews
+拯救实验	zheng jiu shi yan	25	rfpc
+拷贝数变异	kao bei shu bian yi	25	rmon
+拷贝数推断	kao bei shu tui duan	25	rmoo
+挑菌	tiao jun	25	rial
+振动切片	zhen dong qie pian	25	rfat
+振动切片机	zhen dong qie pian ji	25	rfas
+损伤相关分子模式	sun shang xiang guan fen zi mo shi	25	rwsa
+掌上离心机	zhang shang li xin ji	25	ihys
+接头修剪	jie tou xiu jian	25	ruwu
+控释	kong shi	25	rpto
+推拉实验	tui la shi yan	25	rrpc
+提质粒	ti zhi li	25	rrou
+插入突变	cha ru tu bian	25	rtpy
+插入缺失	cha ru que shi	25	rtrr
+摄食行为	she shi xing wei	25	rwty
+摇菌	yao jun	25	real
+操作性条件反射	cao zuo xing tiao jian fan she	25	rwnt
+支原体检测	zhi yuan ti jian ce	25	fdwi
+支原体污染	zhi yuan ti wu ran	25	fdwi
+支架材料	zhi jia cai liao	25	flso
+放射性示踪	fang she xing shi zong	25	ytnk
+效应细胞	xiao ying xi bao	25	uyxe
+效应量	xiao ying liang	25	uyjg
+数字聚合酶链式反应	shu zi ju he mei lian shi fan ying	25	opby
+数据平滑	shu ju ping hua	25	orgi
+数据整合	shu ju zheng he	25	orgw
+数量性状位点	shu liang xing zhuang wei dian	25	ojnh
+敲低	qiao di	25	ymwq
+敲除小鼠	qiao chu xiao shu	25	ybiv
+斑点杂交	ban dian za jiao	25	ghvu
+新位置识别	xin wei zhi shi bie	25	uwlk
+新抗原	xin kang yuan	25	urdr
+新物体识别	xin wu ti shi bie	25	utwk
+新骨形成	xin gu xing cheng	25	umgd
+施万细胞	shi wan xi bao	25	ydxe
+旁分泌	pang fen mi	25	uwin
+旁分泌效应	pang fen mi xiao ying	25	uwiy
+旁系同源	pang xi tong yuan	25	utmi
+无义突变	wu yi tu bian	25	fypy
+无内毒素质粒	wu nei du su zhi li	25	fmgo
+无水乙醇	wu shui yi chun	25	fins
+无监督聚类	wu jian du ju lei	25	fjho
+无细胞表达	wu xi bao biao da	25	fxed
+无缝克隆	wu feng ke long	25	fxdb
+无膜细胞器	wu mo xi bao qi	25	fexk
+无菌小鼠	wu jun xiao shu	25	faiv
+无血清培养	wu xue qing pei yang	25	ftiu
+无饲养层培养	wu si yang ceng pei yang	25	fquu
+早期内体	zao qi nei ti	25	jamw
+旷场实验	kuang chang shi yan	25	jfpc
+明场	ming chang	25	jefn
+星形胶质细胞	xing xing jiao zhi xi bao	25	jgee
+星形胶质细胞活化	xing xing jiao zhi xi bao huo hua	25	jgew
+显微计算机断层扫描	xian wei ji suan ji duan ceng sao miao	25	jtyr
+显著性差异	xian zhu xing cha yi	25	jann
+晚期内体	wan qi nei ti	25	jamw
+景深合成	jing shen he cheng	25	jiwd
+曲线下面积	qu xian xia mian ji	25	mxgt
+曼哈顿图	man ha dun tu	25	jkgl
+最低抑菌浓度	zui di yi jun nong du	25	jwry
+最大似然法	zui da si ran fa	25	jdwi
+有氧糖酵解	you yang tang jiao jie	25	droq
+木瓜蛋白酶	mu gua dan bai mei	25	srns
+未成熟树突状细胞	wei cheng shu shu tu zhuang xi bao	25	fdye
+未折叠蛋白反应	wei zhe die dan bai fan ying	25	frcy
+机械感受器	ji xie gan shou qi	25	ssdk
+机械痛阈	ji xie tong yu	25	ssuu
+机械转导	ji xie zhuan dao	25	ssln
+机械门控	ji xie men kong	25	ssur
+杂交瘤	za jiao liu	25	vuuq
+杂合子	za he zi	25	vwbb
+条件位置偏好	tiao jian wei zhi pian hao	25	twwv
+条件培养基	tiao jian pei yang ji	25	twfa
+条件性敲除	tiao jian xing qiao chu	25	twnb
+条件性表达	tiao jian xing biao da	25	twnd
+条件恐惧	tiao jian kong ju	25	twan
+松质骨	song zhi gu	25	srme
+板层骨	ban ceng gu	25	snme
+极性建立	ji xing jian li	25	snvu
+构象表位	gou xiang biao wei	25	sqgw
+枢纽基因	shu niu ji yin	25	sxal
+染色体倒位	ran se ti dao wei	25	iqww
+染色体易位	ran se ti yi wei	25	iqww
+染色体缺失	ran se ti que shi	25	iqwr
+染色体重复	ran se ti chong fu	25	iqwt
+染色质免疫共沉淀	ran se zhi mian yi gong chen dian	25	iqri
+染色质免疫沉淀	ran se zhi mian yi chen dian	25	iqri
+染色质共可及性	ran se zhi gong ke ji xing	25	iqrn
+染色质可及性	ran se zhi ke ji xing	25	iqrn
+染色质开放	ran se zhi kai fang	25	iqry
+染色质构象	ran se zhi gou xiang	25	iqrq
+染色质状态	ran se zhi zhuang tai	25	iqrd
+染色质环	ran se zhi huan	25	iqrg
+染色质重塑	ran se zhi chong su	25	iqru
+染色质重塑复合物	ran se zhi chong su fu he wu	25	iqrt
+标志基因	biao zhi ji yin	25	sfal
+标签蛋白	biao qian dan bai	25	stnr
+标签转移	biao qian zhuan yi	25	stlt
+标记滞留细胞	biao ji zhi liu xi bao	25	syie
+树突分支	shu tu fen zhi	25	spwf
+树突棘	shu tu ji	25	spgm
+树突状细胞成熟	shu tu zhuang xi bao cheng shu	25	spuy
+核仁	he ren	25	sywf
+核受体	he shou ti	25	sews
+核因子通路	he yin zi tong lu	25	slbk
+核小体定位	he xiao ti ding wei	25	siww
+核糖体分析	he tang ti fen xi	25	sows
+核糖体图谱	he tang ti tu pu	25	sowy
+核糖体核糖核酸	he tang ti he tang he suan	25	sows
+核糖体比例	he tang ti bi li	25	soww
+核糖核酸速率	he tang he suan su lv	25	sosy
+核糖核酸酶	he tang he suan mei	25	soss
+核苷酸代谢	he gan suan dai xie	25	sasy
+核苷酸切除修复	he gan suan qie chu xiu fu	25	sast
+核质穿梭	he zhi chuan suo	25	srps
+核转位	he zhuan wei	25	slwu
+核转染	he zhuan ran	25	sliv
+核酸印迹	he suan yin ji	25	ssqy
+核酸提取	he suan ti qu	25	ssrb
+核酸蛋白定量仪	he suan dan bai ding liang yi	25	ssnw
+根瘤菌	gen liu jun	25	sual
+根际微生物	gen ji wei sheng wu	25	sbtt
+桑椹胚	sang zhen pei	25	cseg
+桥粒	qiao li	25	stou
+梨状皮层	li zhuang pi ceng	25	tuhn
+梯度提升	ti du ti sheng	25	syrt
+棕榈酰化	zong lv xian hua	25	sssw
+森林图	sen lin tu	25	sslt
+模块打分	mo kuai da fen	25	sfrw
+模式生物	mo shi sheng wu	25	satt
+模式识别受体	mo shi shi bie shou ti	25	sayw
+欠拟合	qian ni he	25	qrwg
+正置显微镜	zheng zhi xian wei jing	25	gljq
+正选择	zheng xuan ze	25	gtrc
+步态分析	bu tai fen xi	25	hdws
+毒力因子	du li yin zi	25	gllb
+比对率	bi dui lv	25	xcyx
+毕赤酵母	bi chi jiao mu	25	xfsx
+毛囊干细胞	mao nang gan xi bao	25	tgfe
+毛细管电泳	mao xi guan dian yong	25	txti
+气孔导度	qi kong dao du	25	rbny
+气泡图	qi pao tu	25	rilt
+气液界面培养	qi ye jie mian pei yang	25	rilu
+气质联用	qi zhi lian yong	25	rrbe
+氧化磷酸化	yang hua lin suan hua	25	rwdw
+氨基酸代谢	an ji suan dai xie	25	rasy
+氨苄青霉素	an bian qing mei su	25	ragg
+氯离子梯度	lv li zi ti du	25	ryby
+水平基因转移	shui ping ji yin zhuan yi	25	igat
+水浴锅	shui yu guo	25	iiqk
+水疱性口炎病毒	shui pao xing kou yan bing du	25	iung
+水迷宫	shui mi gong	25	iopk
+沉默子	chen mo zi	25	ilbb
+油红染色	you hong ran se	25	ixiq
+油菜素内酯	you cai su nei zhi	25	iags
+法尼基化	fa ni ji hua	25	inaw
+泛素化	fan su hua	25	igwx
+泛素化蛋白质组	fan su hua dan bai zhi zu	25	igwx
+泛素蛋白酶体	fan su dan bai mei ti	25	ignw
+泛素连接酶	fan su lian jie mei	25	igls
+注意力机制	zhu yi li ji zhi	25	iulr
+洗脱液	xi tuo ye	25	ieiy
+活体成像	huo ti cheng xiang	25	iwdw
+活化干细胞	huo hua gan xi bao	25	iwfe
+活性氮	huo xing dan	25	inrn
+活细胞成像	huo xi bao cheng xiang	25	ixew
+派尔集合淋巴结	pai er ji he lin ba jie	25	iqwx
+流式分选	liu shi fen xuan	25	iawt
+流式细胞术	liu shi xi bao shu	25	iaxs
+浆细胞样树突状细胞	jiang xi bao yang shu tu zhuang xi bao	25	uxee
+浦肯野细胞	pu ken ye xi bao	25	ihje
+海藻酸钠	hai zao suan na	25	iasq
+海马体	hai ma ti	25	icws
+海马齿状回	hai ma chi zhuang hui	25	ichl
+涂板	tu ban	25	iwsr
+液液相分离	ye ye xiang fen li	25	iisy
+液质联用	ye zhi lian yong	25	irbe
+淋巴管生成	lin ba guan sheng cheng	25	ictd
+淋巴细胞归巢	lin ba xi bao gui chao	25	icxv
+淋巴结引流	lin ba jie yin liu	25	icxi
+淋系分化	lin xi fen hua	25	itww
+深部脑刺激	shen bu nao ci ji	25	iuei
+混杂因素	hun za yin su	25	ivlg
+清髓预处理	qing sui yu chu li	25	imcg
+温敏水凝胶	wen min shui ning jiao	25	itie
+温觉感受器	wen jue gan shou qi	25	iidk
+湿热灭菌	shi re mie jun	25	irga
+湿转	shi zhuan	25	ijlf
+溶剂对照	rong ji dui zhao	25	iycj
+溶瘤病毒	rong liu bing du	25	iuug
+溶酶体膜	rong mei ti mo	25	iswe
+溶酶体酸化	rong mei ti suan hua	25	isww
+滑膜间充质干细胞	hua mo jian chong zhi gan xi bao	25	ieue
+滤芯枪头	lv xin qiang tou	25	iasu
+潮霉素	chao mei su	25	ifgx
+激光共聚焦	ji guang gong ju jiao	25	iiaw
+灌注取材	guan zhu qu cai	25	iibs
+灌胃	guan wei	25	iale
+火山图	huo shan tu	25	omlt
+炎性小体	yan xing xiao ti	25	oniw
+炎性痛	yan xing tong	25	onuc
+炎性衰老	yan xing shuai lao	25	onyf
+炎症小体	yan zheng xiao ti	25	ouiw
+炎症消退	yan zheng xiao tui	25	ouiv
+点图	dian tu	25	hklt
+点突变	dian tu bian	25	hpyo
+热修复	re xiu fu	25	rwtj
+热板实验	re ban shi yan	25	rspc
+热激转化	re ji zhuan hua	25	rilw
+热痛阈	re tong yu	25	ruua
+热肿瘤	re zhong liu	25	reuq
+热胁迫	re xie po	25	rerp
+焦亡	jiao wang	25	wyyn
+焦虑样行为	jiao lv yang xing wei	25	whsy
+牙髓干细胞	ya sui gan xi bao	25	amfe
+牛血清白蛋白	niu xue qing bai dan bai	25	rtir
+牵张成骨	qian zhang cheng gu	25	dxdm
+特征基因	te zheng ji yin	25	ttal
+特征计数	te zheng ji shu	25	ttyo
+独脚金内酯	du jiao jin nei zhi	25	qeqs
+环介导等温扩增	huan jie dao deng wen kuo zeng	25	gwnf
+环境核糖核酸	huan jing he tang he suan	25	gfss
+环状核糖核酸	huan zhuang he tang he suan	25	guss
+球体培养	qiu ti pei yang	25	gwfu
+琥珀酰化	hu po xian hua	25	ggsw
+琼脂糖凝胶	qiong zhi tang ning jiao	25	geoe
+瓦勒变性	wa le bian xing	25	gayn
+瓦博格效应	wa bo ge xiao ying	25	gfsy
+生信流程	sheng xin liu cheng	25	twit
+生发中心	sheng fa zhong xin	25	tnkn
+生存分析	sheng cun fen xi	25	tdws
+生存曲线	sheng cun qu xian	25	tdmx
+生态位	sheng tai wei	25	tdwu
+生物分子凝聚体	sheng wu fen zi ning ju ti	25	ttww
+生物力学测试	sheng wu li xue ce shi	25	ttly
+生物反应器	sheng wu fan ying qi	25	ttrk
+生物发光成像	sheng wu fa guang cheng xiang	25	ttnw
+生物墨水	sheng wu mo shui	25	ttli
+生物学重复	sheng wu xue chong fu	25	ttit
+生物安全柜	sheng wu an quan gui	25	ttps
+生物打印	sheng wu da yin	25	ttrq
+生物支架	sheng wu zhi jia	25	ttfl
+生物活性玻璃	sheng wu huo xing bo li	25	ttig
+生物相容性	sheng wu xiang rong xing	25	ttsn
+生物矿化	sheng wu kuang hua	25	ttdw
+生物胁迫	sheng wu xie po	25	tter
+生物膜干涉	sheng wu mo gan she	25	ttei
+生物降解性	sheng wu jiang jie xing	25	ttbn
+生物陶瓷	sheng wu tao ci	25	ttbu
+生长板	sheng zhang ban	25	ttsr
+生长锥	sheng chang zhui	25	ttqw
+甩尾实验	shuai wei shi yan	25	enpc
+甲基化水平	jia ji hua shui ping	25	lawg
+甲基化测序	jia ji hua ce xu	25	lawy
+甲基转移酶	jia ji zhuan yi mei	25	lals
+甲状旁腺激素	jia zhuang pang xian ji su	25	luug
+电击转化	dian ji zhuan hua	25	jflw
+电动移液器	dian dong yi ye qi	25	jftk
+电压门控	dian ya men kong	25	jdur
+电子传递链	dian zi chuan di lian	25	jbwq
+电极埋置	dian ji mai zhi	25	jsfl
+电泳缓冲液	dian yong huan chong ye	25	jixi
+电穿孔	dian chuan kong	25	jpbn
+电突触	dian tu chu	25	jpqe
+电转染	dian zhuan ran	25	jliv
+留一交叉验证	liu yi jiao cha yan zheng	25	qguy
+番红固绿	fan hong gu lv	25	txlx
+番红固绿染色	fan hong gu lv ran se	25	txlq
+畸胎瘤	ji tai liu	25	leuq
+畸胎瘤实验	ji tai liu shi yan	25	leuc
+疏水层析	shu shui ceng xi	25	nins
+病原相关分子模式	bing yuan xiang guan fen zi mo shi	25	udsa
+病毒包装	bing du bao zhuang	25	ugqu
+病毒注射	bing du zhu she	25	ugit
+病毒浓缩	bing du nong suo	25	ugix
+病毒滴度	bing du di du	25	ugiy
+病毒示踪	bing du shi zong	25	ugfk
+病毒纯化	bing du chun hua	25	ugxw
+病毒血清型	bing du xue qing xing	25	ugtg
+痛觉传导	tong jue chuan dao	25	uiwn
+痛阈检测	tong yu jian ce	25	uusi
+皮下瘤	pi xia liu	25	hguq
+皮层发育	pi ceng fa yu	25	hnny
+皮质骨	pi zhi gu	25	hrme
+皮质骨厚度	pi zhi gu hou du	25	hrmy
+盐胁迫	yan xie po	25	ferp
+盖玻片	gai bo pian	25	ugth
+直接重编程	zhi jie chong bian cheng	25	frtt
+直系同源	zhi xi tong yuan	25	ftmi
+相关性分析	xiang guan xing fen xi	25	suns
+相关性矩阵	xiang guan xing ju zhen	25	sunb
+相分离	xiang fen li	25	swyb
+相差显微镜	xiang cha xian wei jing	25	sujq
+真核表达	zhen he biao da	25	fsgd
+真空冷冻干燥	zhen kong leng dong gan zao	25	fpuo
+眶额叶	kuang e ye	25	hpkf
+着丝粒	zhuo si li	25	uxou
+睡眠剥夺	shui mian bo duo	25	hhvd
+睡眠纺锤波	shui mian fang chui bo	25	hhxi
+瞬时转染	shun shi zhuan ran	25	hjli
+短串联重复序列	duan chuan lian chong fu xu lie	25	tkbg
+短读长测序	duan du chang ce xu	25	tyty
+短链脂肪酸	duan lian zhi fang suan	25	tqes
+石蜡切片	shi la qie pian	25	djat
+石蜡切片机	shi la qie pian ji	25	djas
+矿化沉积率	kuang hua chen ji lv	25	dwiy
+矿化结节	kuang hua jie jie	25	dwxa
+破膜	po mo	25	dhea
+破骨前体细胞	po gu qian ti xi bao	25	dmue
+破骨细胞融合	po gu xi bao rong he	25	dmxw
+硅酸盐生物陶瓷	gui suan yan sheng wu tao ci	25	dsfu
+硬化蛋白	ying hua dan bai	25	dwnr
+硬组织切片	ying zu zhi qie pian	25	dxxt
+硬骨痂	ying gu jia	25	dmul
+碱基切除修复	jian ji qie chu xiu fu	25	daat
+碱基编辑	jian ji bian ji	25	daxl
+碱性磷酸酶	jian xing lin suan mei	25	dnds
+碱性磷酸酶染色	jian xing lin suan mei ran se	25	dndq
+磁珠分选	ci zhu fen xuan	25	dgwt
+磷酸三钙	lin suan san gai	25	dsdq
+磷酸化蛋白质组	lin suan hua dan bai zhi zu	25	dswx
+磷酸戊糖途径	lin suan wu tang tu jing	25	dsdt
+磷酸盐缓冲液	lin suan yan huan chong ye	25	dsfi
+磷酸酶	lin suan mei	25	dssg
+磷酸酶抑制剂	lin suan mei yi zhi ji	25	dssy
+磷酸钙转染	lin suan gai zhuan ran	25	dsqi
+磷酸钙骨水泥	lin suan gai gu shui ni	25	dsqi
+示踪	shi zong	25	fikh
+示踪元素	shi zong yuan su	25	fkfg
+示踪同位素	shi zong tong wei su	25	fkmg
+示踪实验	shi zong shi yan	25	fkpc
+示踪技术	shi zong ji shu	25	fkrs
+示踪物	shi zong wu	25	fktr
+社交挫败	she jiao cuo bai	25	purm
+社交新奇性	she jiao xin qi xing	25	puun
+社区发现	she qu fa xian	25	pang
+神经保护	shen jing bao hu	25	pxwr
+神经修复	shen jing xiu fu	25	pxwt
+神经像素电极	shen jing xiang su dian ji	25	pxws
+神经元极化	shen jing yuan ji hua	25	pxfw
+神经免疫	shen jing mian yi	25	pxqu
+神经免疫互作	shen jing mian yi hu zuo	25	pxqw
+神经免疫学	shen jing mian yi xue	25	pxqi
+神经免疫调控	shen jing mian yi tiao kong	25	pxqr
+神经内膜	shen jing nei mo	25	pxme
+神经再生	shen jing zai sheng	25	pxgt
+神经化	shen jing hua	25	pxwx
+神经发生	shen jing fa sheng	25	pxnt
+神经外膜	shen jing wai mo	25	pxqe
+神经导管	shen jing dao guan	25	pxnt
+神经嵴	shen jing ji	25	pxmi
+神经干细胞微环境	shen jing gan xi bao wei huan jing	25	pxff
+神经成骨偶联	shen jing cheng gu ou lian	25	pxdb
+神经投射图谱	shen jing tou she tu pu	25	pxry
+神经振荡	shen jing zhen dang	25	pxra
+神经束膜	shen jing shu mo	25	pxge
+神经毒性	shen jing du xing	25	pxgn
+神经炎症	shen jing yan zheng	25	pxou
+神经环路	shen jing huan lu	25	pxgk
+神经生长因子	shen jing sheng chang yin zi	25	pxtb
+神经病理性疼痛	shen jing bing li xing teng tong	25	pxuu
+神经示踪	shen jing shi zong	25	pxfk
+神经移植物	shen jing yi zhi wu	25	pxtt
+神经类器官	shen jing lei qi guan	25	pxop
+神经编码	shen jing bian ma	25	pxxd
+神经血管偶联	shen jing xue guan ou lian	25	pxtb
+神经血管单元	shen jing xue guan dan yuan	25	pxtf
+神经调质	shen jing tiao zhi	25	pxyr
+神经迁移	shen jing qian yi	25	pxtt
+神经退行性	shen jing tui xing xing	25	pxvn
+神经递质探针	shen jing di zhi tan zhen	25	pxuq
+神经递质释放	shen jing di zhi shi fang	25	pxuy
+神经长入	shen jing zhang ru	25	pxtt
+神经集群	shen jing ji qun	25	pxwv
+神经骨互作	shen jing gu hu zuo	25	pxmw
+离体电生理	li ti dian sheng li	25	ywjg
+离子交换层析	li zi jiao huan ceng xi	25	ybus
+离子稳态	li zi wen tai	25	ybtd
+离心管	li xin guan	25	yntp
+秀丽隐杆线虫	xiu li yin gan xian chong	25	tgbj
+秩和检验	zhi he jian yan	25	ttsc
+移植存活	yi zhi cun huo	25	tsdi
+移植物抗宿主病	yi zhi wu kang su zhu bing	25	tstu
+移植物排斥	yi zhi wu pai chi	25	tstr
+移植瘤	yi zhi liu	25	tsuq
+移液器	yi ye qi	25	tikk
+移液枪	yi ye qiang	25	tisw
+移码突变	yi ma tu bian	25	tdpy
+程序性坏死	cheng xu xing huai si	25	tyng
+程序性记忆	cheng xu xing ji yi	25	tynn
+稳定转染	wen ding zhuan ran	25	tpli
+稳转株	wen zhuan zhu	25	tlsr
+空白对照	kong bai dui zhao	25	prcj
+空间代谢组	kong jian dai xie zu	25	puwx
+空间共定位	kong jian gong ding wei	25	puaw
+空间去卷积	kong jian qu juan ji	25	puft
+空间域识别	kong jian yu shi bie	25	pufk
+空间导航	kong jian dao hang	25	punt
+空间蛋白组	kong jian dan bai zu	25	punx
+空间转录组	kong jian zhuan lu zu	25	pulx
+空间高变基因	kong jian gao bian ji yin	25	puyl
+穿梭载体	chuan suo zai ti	25	psfw
+突触传递	tu chu chuan di	25	pqwu
+突触修剪	tu chu xiu jian	25	pqwu
+突触前	tu chu qian	25	pque
+突触后	tu chu hou	25	pqrg
+突触后致密区	tu chu hou zhi mi qu	25	pqra
+突触吞噬	tu chu tun shi	25	pqgk
+突触囊泡	tu chu nang pao	25	pqgi
+突触形成	tu chu xing cheng	25	pqgd
+突触间隙	tu chu jian xi	25	pqub
+立体定位仪	li ti ding wei yi	25	uwpw
+立体定位注射	li ti ding wei zhu she	25	uwpt
+端粒缩短	duan li suo duan	25	uoxt
+等温扩增	deng wen kuo zeng	25	tirf
+等温滴定量热	deng wen di ding liang re	25	tiir
+筛选标记	shai xuan biao ji	25	ttsy
+箱线图	xiang xian tu	25	txlt
+类别转换	lei bie zhuan huan	25	oklr
+类原肠胚	lei yuan chang pei	25	odee
+类器官	lei qi guan	25	okpn
+类囊胚	lei nang pei	25	ogeg
+类泛素化	lei fan su hua	25	oigw
+类淋巴系统	lei lin ba xi tong	25	oicx
+类胚胎	lei pei tai	25	oeec
+粒细胞单核细胞祖细胞	li xi bao dan he xi bao zu xi bao	25	oxee
+粪菌移植	fen jun yi zhi	25	oats
+糖基化蛋白质组	tang ji hua dan bai zhi zu	25	oawx
+糖水偏好	tang shui pian hao	25	oiwv
+系统发育树	xi tong fa yu shu	25	txns
+红色荧光蛋白	hong se ying guang dan bai	25	xqar
+纤维囊包裹	xian wei nang bao guo	25	xxgy
+纤维骨痂	xian wei gu jia	25	xxmu
+纤连蛋白	xian lian dan bai	25	xlnr
+级联反应	ji lian fan ying	25	xbry
+纯化选择	chun hua xuan ze	25	xwtr
+纳米孔测序	na mi kong ce xu	25	xoby
+纳米抗体	na mi kang ti	25	xorw
+纳米纤维	na mi xian wei	25	xoxx
+纳米羟基磷灰石	na mi qiang ji lin hui shi	25	xoud
+线性表位	xian xing biao wei	25	xngw
+线粒体分裂	xian li ti fen lie	25	xowg
+线粒体功能障碍	xian li ti gong neng zhang ai	25	xowd
+线粒体动力学	xian li ti dong li xue	25	xowi
+线粒体基质	xian li ti ji zhi	25	xowr
+线粒体嵴	xian li ti ji	25	xowm
+线粒体比例	xian li ti bi li	25	xoww
+线粒体生物发生	xian li ti sheng wu fa sheng	25	xowt
+线粒体突变追踪	xian li ti tu bian zhui zong	25	xowk
+线粒体脱氧核糖核酸	xian li ti tuo yang he tang he suan	25	xows
+线粒体膜电位	xian li ti mo dian wei	25	xoww
+线粒体自噬	xian li ti zi shi	25	xowk
+线粒体融合	xian li ti rong he	25	xoww
+组织匀浆机	zu zhi yun jiang ji	25	xxqs
+组织培养	zu zhi pei yang	25	xxfu
+组织干细胞	zu zhi gan xi bao	25	xxfe
+组织特异性启动子	zu zhi te yi xing qi dong zi	25	xxtb
+组织特异性敲除	zu zhi te yi xing qiao chu	25	xxtb
+组织研磨仪	zu zhi yan mo yi	25	xxdw
+组织蛋白酶	zu zhi dan bai mei	25	xxns
+组织裂解液	zu zhi lie jie ye	25	xxgi
+组织透明化	zu zhi tou ming hua	25	xxtw
+组织驻留巨噬细胞	zu zhi zhu liu ju shi xi bao	25	xxce
+组织驻留记忆细胞	zu zhi zhu liu ji yi xi bao	25	xxce
+组蛋白乙酰化	zu dan bai yi xian hua	25	xnrw
+组蛋白乳酸化	zu dan bai ru suan hua	25	xnrw
+组蛋白修饰	zu dan bai xiu shi	25	xnrq
+组蛋白变体	zu dan bai bian ti	25	xnrw
+组蛋白甲基化	zu dan bai jia ji hua	25	xnrw
+组装体	zu zhuang ti	25	xuws
+细胞互作	xi bao hu zuo	25	xegw
+细胞亚群	xi bao ya qun	25	xegv
+细胞传代	xi bao chuan dai	25	xeww
+细胞侵袭	xi bao qin xi	25	xewd
+细胞免疫治疗	xi bao mian yi zhi liao	25	xequ
+细胞冻存	xi bao dong cun	25	xeud
+细胞分裂素	xi bao fen lie su	25	xewg
+细胞周期评分	xi bao zhou qi ping fen	25	xemw
+细胞周期阻滞	xi bao zhou qi zu zhi	25	xemi
+细胞因子受体	xi bao yin zi shou ti	25	xelw
+细胞因子疗法	xi bao yin zi liao fa	25	xeli
+细胞因子释放综合征	xi bao yin zi shi fang zong he zheng	25	xelt
+细胞因子风暴	xi bao yin zi feng bao	25	xelj
+细胞增殖	xi bao zeng zhi	25	xefg
+细胞复苏	xi bao fu su	25	xeta
+细胞外囊泡	xi bao wai nang pao	25	xeqi
+细胞外囊泡治疗	xi bao wai nang pao zhi liao	25	xequ
+细胞扩增	xi bao kuo zeng	25	xerf
+细胞条形码	xi bao tiao xing ma	25	xetd
+细胞注释	xi bao zhu shi	25	xeit
+细胞活力	xi bao huo li	25	xeil
+细胞活性	xi bao huo xing	25	xein
+细胞焦亡	xi bao jiao wang	25	xewy
+细胞爬片	xi bao pa pian	25	xert
+细胞片层	xi bao pian ceng	25	xetn
+细胞状态转换	xi bao zhuang tai zhuan huan	25	xeur
+细胞球体	xi bao qiu ti	25	xegw
+细胞移植	xi bao yi zhi	25	xets
+细胞筛网	xi bao shai wang	25	xetm
+细胞类型注释	xi bao lei xing zhu shi	25	xeot
+细胞自噬	xi bao zi shi	25	xetk
+细胞裂解液	xi bao lie jie ye	25	xegi
+细胞解卷积	xi bao jie juan ji	25	xeqt
+细胞计数	xi bao ji shu	25	xeyo
+细胞谱系示踪	xi bao pu xi shi zong	25	xeyk
+细胞贴附式记录	xi bao tie fu shi ji lu	25	xemv
+细胞迁移	xi bao qian yi	25	xett
+细胞通讯	xi bao tong xun	25	xecy
+细胞鉴定	xi bao jian ding	25	xejp
+细胞黏附	xi bao nian fu	25	xetb
+终止子	zhong zhi zi	25	xhbb
+终纹床核	zhong wen chuang he	25	xxys
+经典树突状细胞	jing dian shu tu zhuang xi bao	25	xmse
+经颅直流电刺激	jing lu zhi liu dian ci ji	25	xhfi
+经颅磁刺激	jing lu ci ci ji	25	xhdi
+结合缓冲液	jie he huan chong ye	25	xwxi
+结构变异	jie gou bian yi	25	xsyn
+结构变异检测	jie gou bian yi jian ce	25	xsyi
+结构域注释	jie gou yu zhu shi	25	xsft
+绝缘子	jue yuan zi	25	xxbb
+统计功效	tong ji gong xiao	25	xyau
+统计学差异	tong ji xue cha yi	25	xyin
+绿色荧光蛋白	lv se ying guang dan bai	25	xqar
+编织骨	bian zhi gu	25	xxme
+缝隙连接	feng xi lian jie	25	xblr
+缺失值插补	que shi zhi cha bu	25	rrwp
+缺失突变	que shi tu bian	25	rrpy
+网格细胞	wang ge xi bao	25	msxe
+网格蛋白介导胞吞	wang ge dan bai jie dao bao tun	25	msng
+置换检验	zhi huan jian yan	25	lrsc
+羊膜干细胞	yang mo gan xi bao	25	uefe
+羟甲基化	qiang jia ji hua	25	ulaw
+群体感应	qun ti gan ying	25	vwdy
+群体编码	qun ti bian ma	25	vwxd
+翻译后修饰	fan yi hou xiu shi	25	tyrq
+耐受性树突状细胞	nai shou xing shu tu zhuang xi bao	25	dene
+耗竭细胞	hao jie xi bao	25	duxe
+联想学习	lian xiang xue xi	25	bsin
+聚丙烯酰胺凝胶	ju bing xi xian an ning jiao	25	bgoe
+聚己内酯	ju ji nei zhi	25	bnms
+聚类热图	ju lei re tu	25	borl
+聚腺苷酸化	ju xian gan suan hua	25	beaw
+肉豆蔻酰化	rou dou kou xian hua	25	mgaw
+肌肉干细胞	ji rou gan xi bao	25	emfe
+肝干细胞	gan gan xi bao	25	efxe
+肝类器官	gan lei qi guan	25	eokp
+肠类器官	chang lei qi guan	25	eokp
+肠道干细胞	chang dao gan xi bao	25	eufe
+肠道微生物	chang dao wei sheng wu	25	eutt
+肠道相关淋巴组织	chang dao xiang guan lin ba zu zhi	25	eusx
+肠道菌群	chang dao jun qun	25	euav
+股骨缺损	gu gu que sun	25	emrr
+肥大软骨细胞	fei da ruan gu xi bao	25	edle
+肺干细胞	fei gan xi bao	25	efxe
+肺泡巨噬细胞	fei pao ju shi xi bao	25	eiae
+肺类器官	fei lei qi guan	25	eokp
+肽聚糖	tai ju tang	25	eboy
+肾类器官	shen lei qi guan	25	jokp
+肿瘤干细胞	zhong liu gan xi bao	25	eufe
+肿瘤异质性	zhong liu yi zhi xing	25	eunn
+肿瘤微环境	zhong liu wei huan jing	25	eutf
+肿瘤成球	zhong liu cheng qiu	25	eudg
+肿瘤新抗原	zhong liu xin kang yuan	25	euud
+肿瘤浸润淋巴细胞	zhong liu jin run lin ba xi bao	25	euie
+肿瘤疫苗	zhong liu yi miao	25	euua
+肿瘤相关巨噬细胞	zhong liu xiang guan ju shi xi bao	25	euse
+肿瘤类器官	zhong liu lei qi guan	25	euop
+胃干细胞	wei gan xi bao	25	lfxe
+胆固醇代谢	dan gu chun dai xie	25	elsy
+胆汁酸代谢	dan zhi suan dai xie	25	eisy
+背侧纹状体	bei ce wen zhuang ti	25	uwxw
+背根神经节	bei gen shen jing jie	25	uspa
+胎牛血清	tai niu xue qing	25	erti
+胎盘干细胞	tai pan gan xi bao	25	etfe
+胚状体	pei zhuang ti	25	euws
+胚系突变	pei xi tu bian	25	etpy
+胞内感受器	bao nei gan shou qi	25	emdk
+胞吐	bao tu	25	eqkf
+胞吞	bao tun	25	eqgd
+胞外多糖	bao wai duo tang	25	eqqo
+胞外记录	bao wai ji lu	25	eqyv
+胞葬作用	bao zang zuo yong	25	eawe
+胞饮	bao yin	25	eqqn
+胫骨缺损	jing gu que sun	25	emrr
+胰岛素样生长因子	yi dao su yang sheng chang yin zi	25	eqgb
+胶原酶	jiao yuan mei	25	edsg
+胶回收	jiao hui shou	25	elnh
+胶质瘢痕	jiao zhi ban hen	25	eruu
+胶质细胞	jiao zhi xi bao	25	erxe
+胸腺发育	xiong xian fa yu	25	eeny
+胸腺选择	xiong xian xuan ze	25	eetr
+能量稳态	neng liang wen tai	25	cjtd
+脂多糖	zhi duo tang	25	eqoy
+脂溶性染料	zhi rong xing ran liao	25	eino
+脂滴	zhi di	25	exiu
+脂肪酸合成	zhi fang suan he cheng	25	eesd
+脂肪酸氧化	zhi fang suan yang hua	25	eesw
+脂肪间充质干细胞	zhi fang jian chong zhi gan xi bao	25	eeue
+脂质体转染	zhi zhi ti zhuan ran	25	erwi
+脂质纳米颗粒	zhi zhi na mi ke li	25	erxo
+脂质组	zhi zhi zu	25	erxe
+脂质组学	zhi zhi zu xue	25	erxi
+脂质过氧化	zhi zhi guo yang hua	25	erfw
+脉冲场电泳	mai chong chang dian yong	25	eufi
+脉冲时序依赖可塑性	mai chong shi xu yi lai ke su xing	25	eujn
+脐带间充质干细胞	qi dai jian chong zhi gan xi bao	25	egue
+脐血干细胞	qi xue gan xi bao	25	etfe
+脑区定位	nao qu ding wei	25	eapw
+脑区配准	nao qu pei zhun	25	easu
+脑图谱配准	nao tu pu pei zhun	25	elyu
+脑源性神经营养因子	nao yuan xing shen jing ying yang yin zi	25	einb
+脑片电生理	nao pian dian sheng li	25	etjg
+脑立体定位	nao li ti ding wei	25	euww
+脑类器官	nao lei qi guan	25	eokp
+脑膜巨噬细胞	nao mo ju shi xi bao	25	eeae
+脑膜淋巴管	nao mo lin ba guan	25	eeit
+脑血流	nao xue liu	25	etiy
+脱乙酰化	tuo yi xian hua	25	ensw
+脱氧核糖核酸酶	tuo yang he tang he suan mei	25	erss
+脱细胞基质	tuo xi bao ji zhi	25	exer
+脱细胞骨基质	tuo xi bao gu ji zhi	25	exer
+脱落酸	tuo luo suan	25	easg
+脱蜡	tuo la	25	euja
+脱钙	tuo gai	25	euqg
+脱钙切片	tuo gai qie pian	25	eqat
+脱髓鞘	tuo sui qiao	25	emaf
+腹侧纹状体	fu ce wen zhuang ti	25	ewxw
+腹侧被盖区	fu ce bei gai qu	25	ewpa
+腹腔注射	fu qiang zhu she	25	eeit
+腺相关病毒	xian xiang guan bing du	25	esug
+腺相关病毒载体	xian xiang guan bing du zai ti	25	esuw
+膜内成骨	mo nei cheng gu	25	emdm
+膜片钳	mo pian qian	25	etqa
+自体骨	zi ti gu	25	twme
+自分泌	zi fen mi	25	twin
+自动注释	zi dong zhu shi	25	tfit
+自助法	zi zhu fa	25	teif
+自噬体	zi shi ti	25	tkws
+自噬性细胞死亡	zi shi xing xi bao si wang	25	tkny
+自噬流	zi shi liu	25	tkiy
+自噬溶酶体	zi shi rong mei ti	25	tkiw
+自展值	zi zhan zhi	25	tnwf
+自愈合水凝胶	zi yu he shui ning jiao	25	twwe
+自我更新	zi wo geng xin	25	ttgu
+自磷酸化	zi lin suan hua	25	tdsw
+自身抗原	zi shen kang yuan	25	ttrd
+自身给药	zi shen gei yao	25	ttxa
+致病性预测	zhi bing xing yu ce	25	guni
+节段性骨缺损	jie duan xing gu que sun	25	awnr
+花序浸染	hua xu jin ran	25	ayii
+苍白球	cang bai qiu	25	argf
+苏木精伊红染色	su mu jing yi hong ran se	25	asoq
+茉莉酸	mo li suan	25	aasg
+茜素红	qian su hong	25	agxa
+茜素红染色	qian su hong ran se	25	agxq
+荧光交叉相关光谱	ying guang jiao cha xiang guan guang pu	25	aiuy
+荧光共振能量转移	ying guang gong zhen neng liang zhuan yi	25	aiat
+荧光原位杂交	ying guang yuan wei za jiao	25	aidu
+荧光定量	ying guang ding liang	25	aipj
+荧光寿命成像	ying guang shou ming cheng xiang	25	aidw
+荧光探针	ying guang tan zhen	25	airq
+荧光激活细胞分选	ying guang ji huo xi bao fen xuan	25	aiit
+荧光示踪	ying guang shi zong	25	aifk
+荧光素酶	ying guang su mei	25	aigs
+荧光金	ying guang jin	25	aiqq
+药物递送	yao wu di song	25	atuu
+莫里斯水迷宫	mo li si shui mi gong	25	ajap
+菌根真菌	jun gen zhen jun	25	asfa
+蒙特卡洛	meng te ka luo	25	athi
+蓝斑核	lan ban he	25	agsy
+虚拟筛选	xu ni shai xuan	25	hrtt
+蛋白互作网络	dan bai hu zuo wang luo	25	nrgx
+蛋白印迹	dan bai yin ji	25	nrqy
+蛋白激酶	dan bai ji mei	25	nris
+蛋白稳定性	dan bai wen ding xing	25	nrtn
+蛋白聚糖	dan bai ju tang	25	nrbo
+蛋白质设计	dan bai zhi she ji	25	nrry
+蛋白酶抑制剂	dan bai mei yi zhi ji	25	nrsy
+蛋白降解	dan bai jiang jie	25	nrbq
+融合基因检测	rong he ji yin jian ce	25	gwai
+融合蛋白	rong he dan bai	25	gwnr
+血小板衍生生长因子	xue xiao ban yan sheng sheng chang yin zi	25	tisb
+血液相容性	xue ye xiang rong xing	25	tisn
+血清素探针	xue qing su tan zhen	25	tigq
+血管偶联	xue guan ou lian	25	ttwb
+血管内皮生长因子	xue guan nei pi sheng zhang yin zi	25	ttmb
+血管内皮细胞	xue guan nei pi xi bao	25	ttme
+血管化	xue guan hua	25	ttwx
+血管化类器官	xue guan hua lei qi guan	25	ttwp
+血管周围巨噬细胞	xue guan zhou wei ju shi xi bao	25	ttme
+血管新生	xue guan xin sheng	25	ttut
+血管生成	xue guan sheng cheng	25	tttd
+血管长入	xue guan zhang ru	25	tttt
+补体介导修剪	bu ti jie dao xiu jian	25	pwwu
+补体依赖细胞毒性	bu ti yi lai xi bao du xing	25	pwwn
+补体系统	bu ti xi tong	25	pwtx
+表现度	biao xian du	25	ggya
+表皮干细胞	biao pi gan xi bao	25	ghfe
+表观基因组	biao guan ji yin zu	25	gcax
+表观基因组测序	biao guan ji yin zu ce xu	25	gcay
+表观转录组	biao guan zhuan lu zu	25	gclx
+表观重编程	biao guan chong bian cheng	25	gctt
+表达数量性状位点	biao da shu liang xing zhuang wei dian	25	gdoh
+表达矩阵	biao da ju zhen	25	gdtb
+表达载体	biao da zai ti	25	gdfw
+表面改性	biao mian gai xing	25	gdnn
+表面标志物	biao mian biao zhi wu	25	gdst
+表面等离子共振	biao mian deng li zi gong zhen	25	gdtr
+衰老相关分泌表型	shuai lao xiang guan fen mi biao xing	25	yfsg
+裂殖酵母	lie zhi jiao mu	25	ggsx
+裂解液	lie jie ye	25	gqiy
+裸鼠	luo shu	25	puvn
+西塔振荡	xi ta zhen dang	25	sfra
+视交叉上核	shi jiao cha shang he	25	pucs
+觉醒系统	jue xing xi tong	25	istx
+角膜缘干细胞	jiao mo yuan gan xi bao	25	qexe
+触诱发痛	chu you fa tong	25	qynu
+计数矩阵	ji shu ju zhen	25	yotb
+训练免疫	xun lian mian yi	25	yxqu
+记忆印迹	ji yi yin ji	25	ynqy
+记忆巩固	ji yi gong gu	25	ynal
+记忆提取	ji yi ti qu	25	ynrb
+记忆细胞	ji yi xi bao	25	ynxe
+诱导分化	you dao fen hua	25	ynww
+诱导型启动子	you dao xing qi dong zi	25	yngb
+诱导多能干细胞	you dao duo neng gan xi bao	25	ynqe
+诱导性敲除	you dao xing qiao chu	25	ynnb
+诱导表达	you dao biao da	25	yngd
+调控子	tiao kong zi	25	yrbb
+调控子活性	tiao kong zi huo xing	25	yrbn
+调理吞噬	tiao li tun shi	25	yggk
+调节性细胞	tiao jie xing xi bao	25	yane
+谱系示踪	pu xi shi zong	25	ytfk
+谷氨酰胺代谢	gu an xian an dai xie	25	wrsy
+谷氨酸能	gu an suan neng	25	wrsc
+贝叶斯推断	bei ye si tui duan	25	mkao
+贝塔波	bei ta bo	25	mfih
+负二项分布	fu er xiang fen bu	25	qfad
+质粒中提	zhi li zhong ti	25	rokr
+质粒大提	zhi li da ti	25	rodr
+质粒小提	zhi li xiao ti	25	roir
+质粒抽提	zhi li chou ti	25	rorr
+质谱成像	zhi pu cheng xiang	25	rydw
+质谱流式	zhi pu liu shi	25	ryia
+贴壁细胞	tie bi xi bao	25	mnxe
+费舍尔精确检验	fei she er jing que jian yan	25	xwqc
+赤霉素	chi mei su	25	ffgx
+超净工作台	chao jing gong zuo tai	25	fuac
+超分辨成像	chao fen bian cheng xiang	25	fwuw
+超分辨显微镜	chao fen bian xian wei jing	25	fwuq
+超参数调优	chao can shu tiao you	25	fcow
+超声破碎仪	chao sheng po sui yi	25	ffdw
+超声神经调控	chao sheng shen jing tiao kong	25	ffpr
+超极化	chao ji hua	25	fswx
+超滤管	chao lv guan	25	fitp
+超级增强子	chao ji zeng qiang zi	25	fxfb
+超速离心	chao su li xin	25	fgyn
+超高效液相色谱	chao gao xiao ye xiang se pu	25	fyuy
+趋化	qu hua	25	fhwx
+趋同进化	qu tong jin hua	25	fmfw
+足迹分析	zu ji fen xi	25	kyws
+跨物种整合	kua wu zhong zheng he	25	kttw
+跨突触示踪	kua tu chu shi zong	25	kpqk
+跨膜区预测	kua mo qu yu ce	25	keai
+躯体感觉皮层	qu ti gan jue pi ceng	25	twdn
+轨迹推断	gui ji tui duan	25	lyro
+轨道可视化	gui dao ke shi hua	25	lusw
+转分化	zhuan fen hua	25	lwwx
+转分化诱导	zhuan fen hua you dao	25	lwwn
+转化生长因子	zhuan hua sheng chang yin zi	25	lwtb
+转基因小鼠	zhuan ji yin xiao shu	25	lalv
+转录延伸	zhuan lu yan shen	25	lvtw
+转录抑制	zhuan lu yi zhi	25	lvrr
+转录暂停	zhuan lu zan ting	25	lvlw
+转录激活	zhuan lu ji huo	25	lvii
+转录组	zhuan lu zu	25	lvxe
+转录组测序	zhuan lu zu ce xu	25	lvxy
+转录终止位点	zhuan lu zhong zhi wei dian	25	lvxh
+转录起始位点	zhuan lu qi shi wei dian	25	lvfh
+转棒实验	zhuan bang shi yan	25	lspc
+转膜	zhuan mo	25	lfea
+转运核糖核酸	zhuan yun he tang he suan	25	lfss
+软琼脂克隆	ruan qiong zhi ke long	25	lgeb
+软骨下骨	ruan gu xia gu	25	lmgm
+软骨内成骨	ruan gu nei cheng gu	25	lmmm
+软骨痂	ruan gu jia	25	lmul
+软骨类器官	ruan gu lei qi guan	25	lmop
+轴突再生	zhou tu zai sheng	25	lpgt
+轴突导向	zhou tu dao xiang	25	lpnt
+轴突导向因子	zhou tu dao xiang yin zi	25	lpnb
+轴突延伸	zhou tu yan shen	25	lptw
+轴突生长	zhou tu sheng chang	25	lptt
+轴突萌发	zhou tu meng fa	25	lpan
+轴突运输	zhou tu yun shu	25	lpfl
+载玻片	zai bo pian	25	fgth
+辅助性细胞	fu zhu xing xi bao	25	lene
+辅因子	fu yin zi	25	llbb
+辐射迷宫	fu she mi gong	25	ltop
+输入输出环路	shu ru shu chu huan lu	25	ltlk
+边界细胞	bian jie xi bao	25	llxe
+过氧化物酶体	guo yang hua wu mei ti	25	frww
+过滤除菌	guo lv chu jun	25	fiba
+过继细胞治疗	guo ji xi bao zhi liao	25	fxxu
+过表征分析	guo biao zheng fen xi	25	fgts
+过表达	guo biao da	25	fgdp
+运动皮层	yun dong pi ceng	25	ffhn
+近交系	jin jiao xi	25	rutx
+近红外成像	jin hong wai cheng xiang	25	rxqw
+进化枝	jin hua zhi	25	fwsf
+远交系	yuan jiao xi	25	futx
+连锁不平衡	lian suo bu ping heng	25	lqgt
+适应性免疫	shi ying xing mian yi	25	tynu
+适应性进化	shi ying xing jin hua	25	tynw
+逆行示踪	ni xing shi zong	25	utfk
+逆行示踪剂	ni xing shi zong ji	25	utfy
+逆行腺相关病毒	ni xing xian xiang guan bing du	25	uteg
+逆行跨单突触	ni xing kua dan tu chu	25	utkq
+逆行跨多突触	ni xing kua duo tu chu	25	utkq
+选择性剪接	xuan ze xing jian jie	25	trnr
+透射电镜	tou she dian jing	25	ttjq
+透明软骨	tou ming ruan gu	25	tjlm
+通路分析	tong lu fen xi	25	ckws
+通路富集	tong lu fu ji	25	ckpw
+造血干细胞	zao xue gan xi bao	25	ttfe
+造血微环境	zao xue wei huan jing	25	tttf
+造血生态位	zao xue sheng tai wei	25	tttw
+造血重建	zao xue chong jian	25	tttv
+逻辑回归	luo ji hui gui	25	lllj
+邻域富集	lin yu fu ji	25	wfpw
+邻接法	lin jie fa	25	wrif
+邻近连接实验	lin jin lian jie shi yan	25	wrlc
+配体受体	pei ti shou ti	25	swew
+配体受体互作	pei ti shou ti hu zuo	25	swew
+配体受体对	pei ti shou ti dui	25	swec
+配体门控	pei ti men kong	25	swur
+酪氨酸激酶	lao an suan ji mei	25	srss
+酮体生成	tong ti sheng cheng	25	swtd
+酵母单杂交	jiao mu dan za jiao	25	sxuu
+酵母双杂交	jiao mu shuang za jiao	25	sxcu
+酶切位点	mei qie wei dian	25	sawh
+酶标仪	mei biao yi	25	sswy
+酶联免疫吸附	mei lian mian yi xi fu	25	sbqb
+酶联免疫斑点	mei lian mian yi ban dian	25	sbqh
+酿酒酵母	niang jiu jiao mu	25	sisx
+重度免疫缺陷小鼠	zhong du mian yi que xian xiao shu	25	tyqv
+重组酶	chong zu mei	25	txsg
+金属浴	jin shu yu	25	qniw
+钙信号	gai xin hao	25	qwkg
+钙内流	gai nei liu	25	qmiy
+钙库操纵钙内流	gai ku cao zong gai nei liu	25	qyri
+钙成像	gai cheng xiang	25	qdwq
+钙指示剂	gai zhi shi ji	25	qrfy
+钙火花	gai huo hua	25	qoaw
+钙结节	gai jie jie	25	qxab
+钙超载	gai chao zai	25	qffa
+钙震荡	gai zhen dang	25	qfai
+钙黄绿素	gai huang lv su	25	qaxg
+铁死亡	tie si wang	25	qgyn
+铜死亡	tong si wang	25	qgyn
+铝佐剂	lv zuo ji	25	qwyj
+错义突变	cuo yi tu bian	25	qypy
+错配修复	cuo pei xiu fu	25	qswt
+锚点整合	mao dian zheng he	25	qhgw
+锥体神经元	zhui ti shen jing yuan	25	qwpf
+镍柱纯化	nie zhu chun hua	25	qsxw
+长时程增强	chang shi cheng zeng qiang	25	tjtx
+长时程抑制	chang shi cheng yi zhi	25	tjtr
+长程投射	chang cheng tou she	25	ttrt
+长读长测序	chang du chang ce xu	25	tyty
+长链非编码核糖核酸	chang lian fei bian ma he tang he suan	25	tqds
+闭环刺激	bi huan ci ji	25	uggi
+间充质祖细胞	jian chong zhi zu xi bao	25	uyre
+间质上皮转化	jian zhi shang pi zhuan hua	25	urhw
+防脱载玻片	fang tuo zai bo pian	25	beft
+阳性分选	yang xing fen xuan	25	bnwt
+阳性对照	yang xing dui zhao	25	bncj
+阳性选择	yang xing xuan ze	25	bntr
+阴性分选	yin xing fen xuan	25	bnwt
+阴性对照	yin xing dui zhao	25	bncj
+阴性选择	yin xing xuan ze	25	bntr
+阿利新蓝染色	a li xin lan ran se	25	btuq
+阿尔法波	a er fa bo	25	bqii
+降维聚类	jiang wei ju lei	25	bxbo
+降解速率	jiang jie su lv	25	bqgy
+降钙素基因相关肽	jiang gai su ji yin xiang guan tai	25	bqge
+随机分组	sui ji fen zu	25	bswx
+随机突变	sui ji tu bian	25	bspy
+隐窝基底柱状细胞	yin wo ji di zhu zhuang xi bao	25	bpae
+隐窝干细胞	yin wo gan xi bao	25	bpfe
+隔核	ge he	25	bgsy
+集群调度	ji qun tiao du	25	wvyy
+集落刺激因子	ji luo ci ji yin zi	25	wagb
+雪旺细胞	xue wang xi bao	25	fjxe
+零膨胀	ling peng zhang	25	feet
+青色荧光蛋白	qing se ying guang dan bai	25	gqar
+静态光散射	jing tai guang san she	25	gdit
+静息态干细胞	jing xi tai gan xi bao	25	gtde
+静息电位	jing xi dian wei	25	gtjw
+静止干细胞	jing zhi gan xi bao	25	ghfe
+静电纺丝	jing dian fang si	25	gjxx
+非变性凝胶	fei bian xing ning jiao	25	dyne
+非同源末端连接	fei tong yuan mo duan lian jie	25	dmir
+非度量多维标度	fei du liang duo wei biao du	25	dyjy
+非快速眼动睡眠	fei kuai su yan dong shui mian	25	dngh
+非整倍体	fei zheng bei ti	25	dgww
+非标记定量	fei biao ji ding liang	25	dsyj
+非洲爪蟾	fei zhou zhua chan	25	dirj
+非清髓预处理	fei qing sui yu chu li	25	dimg
+非生物胁迫	fei sheng wu xie po	25	dttr
+非线性降维	fei xian xing jiang wei	25	dxnx
+非翻译区	fei fan yi qu	25	dtya
+非靶向代谢组	fei ba xiang dai xie zu	25	datx
+靶向代谢组	ba xiang dai xie zu	25	atwx
+靶向蛋白降解	ba xiang dan bai jiang jie	25	atnq
+靶基因	ba ji yin	25	aald
+韦恩图	wei en tu	25	fllt
+顺式调控元件	shun shi tiao kong yuan jian	25	kayw
+顺行示踪	shun xing shi zong	25	ktfk
+顺行跨单突触	shun xing kua dan tu chu	25	ktkq
+顺行跨多突触	shun xing kua duo tu chu	25	ktkq
+颅骨缺损	lu gu que sun	25	hmrr
+颈上神经节	jing shang shen jing jie	25	chpa
+颗粒细胞	ke li xi bao	25	joxe
+食蟹猴	shi xie hou	25	wqqt
+饱和突变	bao he tu bian	25	qtpy
+饲养层细胞	si yang ceng xi bao	25	qune
+马尔可夫链	ma er ke fu lian	25	cqsq
+马松染色	ma song ran se	25	csiq
+马血清	ma xue qing	25	ctig
+骨代谢	gu dai xie	25	mwyt
+骨体积分数	gu ti ji fen shu	25	mwto
+骨保护素	gu bao hu su	25	mwrg
+骨修复	gu xiu fu	25	mwtj
+骨免疫	gu mian yi	25	mqum
+骨免疫学	gu mian yi xue	25	mqui
+骨免疫微环境	gu mian yi wei huan jing	25	mquf
+骨免疫调控	gu mian yi tiao kong	25	mqur
+骨内膜	gu nei mo	25	mmea
+骨再生	gu zai sheng	25	mgtg
+骨吸收	gu xi shou	25	mknh
+骨外膜	gu wai mo	25	mqea
+骨小梁	gu xiao liang	25	miiv
+骨小梁分离度	gu xiao liang fen li du	25	miiy
+骨小梁厚度	gu xiao liang hou du	25	miiy
+骨小梁数量	gu xiao liang shu liang	25	miij
+骨小管	gu xiao guan	25	mitp
+骨巨噬细胞	gu ju shi xi bao	25	make
+骨形态发生蛋白	gu xing tai fa sheng dan bai	25	mgdr
+骨形成	gu xing cheng	25	mgdn
+骨形成率	gu xing cheng lv	25	mgdy
+骨愈合	gu yu he	25	mwwg
+骨折模型	gu zhe mo xing	25	mrsg
+骨整合	gu zheng he	25	mgwg
+骨桥接	gu qiao jie	25	msru
+骨桥蛋白	gu qiao dan bai	25	msnr
+骨涎蛋白	gu xian dan bai	25	minr
+骨矿化	gu kuang hua	25	mdwx
+骨硬化素	gu ying hua su	25	mdwg
+骨祖细胞	gu zu xi bao	25	mpxe
+骨稳态	gu wen tai	25	mtdy
+骨类器官	gu lei qi guan	25	mokp
+骨组织工程	gu zu zhi gong cheng	25	mxxt
+骨细胞	gu xi bao	25	mxeq
+骨结合	gu jie he	25	mxwg
+骨缺损	gu que sun	25	mrrk
+骨膜干细胞	gu mo gan xi bao	25	mefe
+骨衬细胞	gu chen xi bao	25	mpxe
+骨诱导	gu you dao	25	mynf
+骨重塑	gu chong su	25	mtub
+骨重建	gu chong jian	25	mtvf
+骨钙化	gu gai hua	25	mqwx
+骨钙素	gu gai su	25	mqgx
+骨长入	gu zhang ru	25	mtty
+骨陷窝	gu xian wo	25	mbpw
+骨骼干细胞	gu ge gan xi bao	25	mmfe
+骨髓基质细胞	gu sui ji zhi xi bao	25	mmae
+骨髓微环境	gu sui wei huan jing	25	mmtf
+骨髓腔	gu sui qiang	25	mmep
+骨髓间充质干细胞	gu sui jian chong zhi gan xi bao	25	mmue
+骺板	hou ban	25	mesr
+髓源性抑制细胞	sui yuan xing yi zhi xi bao	25	mine
+髓系分化	sui xi fen hua	25	mtww
+髓鞘再生	sui qiao zai sheng	25	magt
+髓鞘化	sui qiao hua	25	mawx
+髓鞘形成	sui qiao xing cheng	25	magd
+高内皮微静脉	gao nei pi wei jing mai	25	ymhe
+高分辨质谱	gao fen bian zhi pu	25	ywuy
+高压灭菌	gao ya mie jun	25	ydga
+高变基因	gao bian ji yin	25	yyal
+高度可变基因	gao du ke bian ji yin	25	yysl
+高效液相色谱	gao xiao ye xiang se pu	25	yuiy
+高架十字迷宫	gao jia shi zi mi gong	25	ylfp
+高架零迷宫	gao jia ling mi gong	25	ylfp
+高通量测序	gao tong liang ce xu	25	ycjy
+高通量筛选	gao tong liang shai xuan	25	ycjt
+黄色荧光蛋白	huang se ying guang dan bai	25	aqar
+黏着斑	nian zhuo ban	25	tugy
+黏膜免疫	nian mo mian yi	25	tequ
+黏膜相关淋巴组织	nian mo xiang guan lin ba zu zhi	25	tesx
+黏附连接	nian fu lian jie	25	tblr
+黑腹果蝇	hei fu guo ying	25	lejj
+黑质致密部	hei zhi zhi mi bu	25	lrgu

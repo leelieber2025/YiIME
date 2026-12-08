@@ -172,6 +172,34 @@ pub mod ui {
             let mut seen = HashSet::new();
             rows.retain(|item| seen.insert((item.text.clone(), item.rest.clone())));
         }
+        // Append quick date/time and scientific symbol candidates after exact matches (capped at 3
+        // so they appear on page 1 without displacing #1), matching the draft box composer.
+        let specials = crate::special::special_candidates(code);
+        if !specials.is_empty() {
+            let insert_at = rows
+                .iter()
+                .take_while(|row| row.complete && row.rest.is_empty())
+                .count()
+                .min(3);
+            let mut offset = 0;
+            for text in specials {
+                if !rows
+                    .iter()
+                    .any(|row| row.text == text && row.rest.is_empty())
+                {
+                    rows.insert(
+                        insert_at + offset,
+                        DisplayCandidate {
+                            text,
+                            hint: String::new(),
+                            complete: true,
+                            rest: String::new(),
+                        },
+                    );
+                    offset += 1;
+                }
+            }
+        }
         rows
     }
 
@@ -1898,5 +1926,14 @@ mod ui_tests {
             InlineKeyOutcome::Swallow
         );
         assert_eq!(logic.code(&ctx), Some("nih"));
+    }
+
+    #[test]
+    fn build_candidates_includes_special_date_and_symbol_codes() {
+        let input = MixedInput::from_rime("...\n", "...\n");
+        let greek = build_candidates(&input, "vxl", 9, false, false, true, false, None);
+        assert!(greek.iter().any(|c| c.text == "α"));
+        let dates = build_candidates(&input, "vrq", 9, false, false, true, false, None);
+        assert!(!dates.is_empty());
     }
 }

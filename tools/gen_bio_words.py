@@ -327,11 +327,70 @@ def load_curated_terms() -> list[tuple[str, str | None]]:
     return terms
 
 
+CURATED_MARKER = "# --- 以下为现代生物科研补充词条（tools/bio_curated_terms.txt） ---"
+
+
+def merge_curated_into_frost() -> None:
+    """将原创整理的 tools/bio_curated_terms.txt 中缺失词条合入 data/frost/YiIME-words.txt（幂等）。"""
+    full = load_wubi_full()
+    char_py, _ = load_char_pinyin()
+    frost_path = ROOT / "data/frost/YiIME-words.txt"
+    raw_lines = frost_path.read_text(encoding="utf-8").splitlines()
+    base_lines: list[str] = []
+    for line in raw_lines:
+        if line == CURATED_MARKER:
+            break
+        base_lines.append(line)
+
+    existing: set[str] = set()
+    for line in base_lines:
+        if line and not line.startswith("#"):
+            existing.add(line.split("\t", 1)[0])
+
+    added: list[tuple[str, str, int, str]] = []
+    seen_new: set[str] = set()
+    for word, explicit_py in load_curated_terms():
+        if word in existing or word in seen_new:
+            continue
+        if len(word) < 2 or len(word) > 12 or not is_han(word):
+            continue
+        if explicit_py:
+            py = explicit_py
+        else:
+            syls = [char_py.get(ch) for ch in word]
+            if any(s is None for s in syls):
+                continue
+            py = " ".join(syls)  # type: ignore[arg-type]
+        norm_py = normalize_syllables(py, len(word))
+        code = word_code(word, full)
+        if not norm_py or not code:
+            continue
+        seen_new.add(word)
+        added.append((word, norm_py, 25, code))
+
+    added.sort(key=lambda item: item[0])
+    with frost_path.open("w", encoding="utf-8", newline="\n") as fh:
+        for line in base_lines:
+            fh.write(line + "\n")
+        fh.write(CURATED_MARKER + "\n")
+        for word, norm_py, weight, code in added:
+            fh.write(f"{word}\t{norm_py}\t{weight}\t{code}\n")
+    print(f"已合入 {len(added)} 条现代生物科研词条到 {frost_path.relative_to(ROOT)}。")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="生成 YiIME 生物科研专用词库")
     parser.add_argument("--offline", action="store_true", help="仅使用本地缓存的源词库")
     parser.add_argument("--audit-polyphones", action="store_true", help="输出自动注音且含多音字的扩充词")
+    parser.add_argument(
+        "--merge-curated",
+        action="store_true",
+        help="将 tools/bio_curated_terms.txt 中缺失词条直接合入 data/frost/YiIME-words.txt",
+    )
     args = parser.parse_args()
+    if args.merge_curated:
+        merge_curated_into_frost()
+        return
 
     full = load_wubi_full()
     char_py, all_readings = load_char_pinyin()

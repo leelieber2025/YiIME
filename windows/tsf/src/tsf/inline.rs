@@ -45,24 +45,48 @@ fn user_words_path() -> Option<PathBuf> {
     Some(folder.join(yiime_core::USER_WORDS_FILE))
 }
 
+fn extra_word_dirs(
+    words_path: Option<&std::path::Path>,
+    module_dir: Option<&std::path::Path>,
+) -> Vec<PathBuf> {
+    let mut dirs = Vec::new();
+    if let Some(parent) = words_path.and_then(|p| p.parent()) {
+        dirs.push(parent.join("dicts"));
+    }
+    if let Some(dir) = module_dir {
+        dirs.push(dir.join("dicts"));
+    }
+    if let Some(appdata) = std::env::var_os("APPDATA") {
+        dirs.push(PathBuf::from(appdata).join("YiIME").join("dicts"));
+    }
+    dirs
+}
+
 fn dictionary() -> &'static yiime_core::MixedInput {
     let input = DICTIONARY.get_or_init(|| {
         let bundled = yiime_core::MixedInput::bundled();
-        let Some(dir) = module_path()
+        let dir = module_path()
             .ok()
-            .and_then(|path| PathBuf::from(path).parent().map(PathBuf::from))
-        else {
-            return bundled;
+            .and_then(|path| PathBuf::from(path).parent().map(PathBuf::from));
+        let found = dir.as_deref().and_then(|dir| {
+            [
+                dir.join("YiIME-words.txt"),
+                dir.join("data").join("frost").join("YiIME-words.txt"),
+            ]
+            .into_iter()
+            .find_map(|path| std::fs::read_to_string(&path).ok().map(|text| (path, text)))
+        });
+        let (words_path, mut words) = match found {
+            Some((path, text)) => (Some(path), text),
+            None => (None, String::new()),
         };
-        let words = [
-            dir.join("YiIME-words.txt"),
-            dir.join("data").join("frost").join("YiIME-words.txt"),
-        ]
-        .into_iter()
-        .find_map(|path| std::fs::read_to_string(path).ok());
-        match words {
-            Some(words) => bundled.with_frequency_words(words),
-            None => bundled,
+        let extra_dirs = extra_word_dirs(words_path.as_deref(), dir.as_deref());
+        let dir_refs: Vec<&std::path::Path> = extra_dirs.iter().map(PathBuf::as_path).collect();
+        yiime_core::append_extra_word_dirs(&mut words, &dir_refs);
+        if words.is_empty() {
+            bundled
+        } else {
+            bundled.with_frequency_words(words)
         }
     });
     refresh_user_words(input);

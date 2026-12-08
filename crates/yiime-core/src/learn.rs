@@ -280,6 +280,28 @@ impl Learned {
     }
 
     pub fn record_with_phrase_at(&mut self, code: &str, word: &str, now: u64) -> bool {
+        self.record_with_phrase_wubi_at(code, word, now, |_| None)
+    }
+
+    /// Like [`Self::record_with_phrase`], and also records the derived Wubi-86 4-letter code for
+    /// the combined phrase (when different from the concatenated code), so consecutive picks learn
+    /// phrases for Wubi as well as pinyin.
+    pub fn record_with_phrase_wubi(
+        &mut self,
+        code: &str,
+        word: &str,
+        wubi_code: impl FnOnce(&str) -> Option<String>,
+    ) -> bool {
+        self.record_with_phrase_wubi_at(code, word, now_secs(), wubi_code)
+    }
+
+    pub fn record_with_phrase_wubi_at(
+        &mut self,
+        code: &str,
+        word: &str,
+        now: u64,
+        wubi_code: impl FnOnce(&str) -> Option<String>,
+    ) -> bool {
         let ok = self.record_at(code, word, now);
         let clean_code = code.replace('\'', "");
         if ok && is_ascii_code(&clean_code) && is_cjk_phrase(word) {
@@ -288,10 +310,15 @@ impl Learned {
                     let combined_word = format!("{prev_word}{word}");
                     let combined_chars = combined_word.chars().count();
                     let combined_code = format!("{prev_code}{clean_code}");
-                    if (2..=6).contains(&combined_chars)
-                        && combined_code.len() <= crate::MAX_CODE_LEN
-                    {
-                        self.record_at(&combined_code, &combined_word, now);
+                    if (2..=6).contains(&combined_chars) {
+                        if combined_code.len() <= crate::MAX_CODE_LEN {
+                            self.record_at(&combined_code, &combined_word, now);
+                        }
+                        if let Some(wb) = wubi_code(&combined_word) {
+                            if wb != combined_code && is_ascii_code(&wb) {
+                                self.record_at(&wb, &combined_word, now);
+                            }
+                        }
                     }
                 }
             }
@@ -833,6 +860,22 @@ mod tests {
         assert_eq!(
             learned.promoted_words_at("gumianyi", NOW + 21),
             vec!["骨免疫".to_owned()]
+        );
+    }
+
+    #[test]
+    fn dynamic_phrase_records_wubi_code_too() {
+        let mut learned = Learned::default();
+        let wubi_of = |word: &str| (word == "示踪").then(|| "fikh".to_owned());
+        learned.record_with_phrase_wubi_at("fi", "示", NOW, wubi_of);
+        learned.record_with_phrase_wubi_at("khp", "踪", NOW + 1, wubi_of);
+        assert!(learned.promoted_words_at("fikh", NOW + 1).is_empty());
+        learned.break_phrase();
+        learned.record_with_phrase_wubi_at("fi", "示", NOW + 20, wubi_of);
+        learned.record_with_phrase_wubi_at("khp", "踪", NOW + 21, wubi_of);
+        assert_eq!(
+            learned.promoted_words_at("fikh", NOW + 21),
+            vec!["示踪".to_owned()]
         );
     }
 }
