@@ -2,6 +2,7 @@
 //! `vjt`, `vsb`, `va`..`vo`). Appended after dictionary candidates so normal Wubi/Pinyin words
 //! always stay first.
 
+#[cfg(not(windows))]
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Local calendar date and clock time for quick date/time candidates.

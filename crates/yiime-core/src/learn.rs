@@ -283,14 +283,16 @@ impl Learned {
         let ok = self.record_at(code, word, now);
         let clean_code = code.replace('\'', "");
         if ok && is_ascii_code(&clean_code) && is_cjk_phrase(word) {
-            if let Some((prev_code, prev_word, prev_now)) = &self.last_pick
-                && now.saturating_sub(*prev_now) <= PHRASE_WINDOW_SECS
-            {
-                let combined_word = format!("{prev_word}{word}");
-                let combined_chars = combined_word.chars().count();
-                let combined_code = format!("{prev_code}{clean_code}");
-                if (2..=6).contains(&combined_chars) && combined_code.len() <= crate::MAX_CODE_LEN {
-                    self.record_at(&combined_code, &combined_word, now);
+            if let Some((prev_code, prev_word, prev_now)) = &self.last_pick {
+                if now.saturating_sub(*prev_now) <= PHRASE_WINDOW_SECS {
+                    let combined_word = format!("{prev_word}{word}");
+                    let combined_chars = combined_word.chars().count();
+                    let combined_code = format!("{prev_code}{clean_code}");
+                    if (2..=6).contains(&combined_chars)
+                        && combined_code.len() <= crate::MAX_CODE_LEN
+                    {
+                        self.record_at(&combined_code, &combined_word, now);
+                    }
                 }
             }
             self.last_pick = if word.chars().count() <= 4 {
