@@ -6,6 +6,27 @@
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-08
+
+**升级后请重启电脑。**
+
+### 新增
+
+- 方向键移动候选高亮：↓、→ 向后，↑、← 向前，跨页时自动翻页。空格上屏当前高亮项。
+- `rq`、`vrq` 给出今天的日期，`sj`、`vsj` 给出当前时间。
+- `vxl` 给出希腊字母，`vfh` 数学符号，`vjt` 箭头，`vsb` 上下标；`va` 到 `vo`，以及 `vc`、`vf` 给出常用单字母符号。这些候选排在词库词后面。
+- 约 10 秒内连续上屏两个中文词会记下组合短语；同一组合再上屏一次后，该短语会排到前面。
+- 词库旁边的 `dicts`、程序目录下的 `dicts`，以及 `%APPDATA%\YiIME\dicts` 里的 `*.txt` 词库，启动时并入大词库。升级不会覆盖这些文件。
+- `tools/gen_bio_words.py` 可在本机生成生物科研词库，供上面的 `dicts` 目录使用。
+
+### 修复
+
+- Ctrl+Backspace 删掉最后一个拼音音节；分不清音节的短码整段清除。
+- 光标停在空的成对符号中间（如 `（|）`、`“|”`）时，退格一次删掉一对。
+- 数字后面的逗号保持半角（如 `1,000`）。
+- 造字框里还没有上屏内容时按 Shift：未选用的编码按原文上屏，切到英文，并立刻关掉输入框。
+- 用退格或 Esc 清掉最后一个编码时，输入框马上关掉。热键单独打开的框、夹英文、历史回忆和正在翻译时仍保持打开。
+
 ## [0.3.0] - 2026-12-01
 
 **升级后请重启电脑。**
@@ -403,7 +424,8 @@ Linux：
 
 - 命令行工具 `yiime`（`query` 查候选、`translate` 测试翻译），提供 tar.gz 与 .deb。
 
-[Unreleased]: https://github.com/leelieber2025/YiIME/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/leelieber2025/YiIME/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/leelieber2025/YiIME/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/leelieber2025/YiIME/compare/v0.2.8...v0.3.0
 [0.2.8]: https://github.com/leelieber2025/YiIME/compare/v0.2.7...v0.2.8
 [0.2.7]: https://github.com/leelieber2025/YiIME/compare/v0.2.6...v0.2.7
