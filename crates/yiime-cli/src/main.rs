@@ -148,7 +148,13 @@ fn run(args: &[std::ffi::OsString]) -> ExitCode {
     let words = words.unwrap_or_else(find_words);
     if let Some(path) = &words {
         match std::fs::read_to_string(path) {
-            Ok(text) => input = input.with_frequency_words(text),
+            Ok(mut text) => {
+                if let Some(parent) = path.parent() {
+                    let dicts = parent.join("dicts");
+                    yiime_core::append_extra_word_dirs(&mut text, &[dicts.as_path()]);
+                }
+                input = input.with_frequency_words(text);
+            }
             Err(error) => {
                 eprintln!("读取大词库 {} 失败：{error}", path.display());
                 return ExitCode::FAILURE;

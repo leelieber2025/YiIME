@@ -292,6 +292,51 @@ impl FrequencyWords {
     }
 }
 
+/// Appends every UTF-8 `*.txt` lexicon file (same 4-column TSV format as `YiIME-words.txt`) found
+/// in `dirs` (sorted by file name within each directory) onto `base`. Returns the number of extra
+/// files appended. Missing or unreadable directories/files are skipped silently.
+pub fn append_extra_word_dirs(base: &mut String, dirs: &[&std::path::Path]) -> usize {
+    let mut loaded = 0usize;
+    let mut seen_dirs = std::collections::HashSet::new();
+    for dir in dirs {
+        let Ok(canonical) = std::fs::canonicalize(dir) else {
+            continue;
+        };
+        if !seen_dirs.insert(canonical) {
+            continue;
+        }
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            continue;
+        };
+        let mut files: Vec<std::path::PathBuf> = entries
+            .filter_map(|e| e.ok().map(|e| e.path()))
+            .filter(|p| {
+                p.is_file()
+                    && p.extension()
+                        .and_then(|s| s.to_str())
+                        .is_some_and(|ext| ext.eq_ignore_ascii_case("txt"))
+            })
+            .collect();
+        files.sort();
+        for file in files {
+            if let Ok(extra) = std::fs::read_to_string(&file) {
+                let extra = extra.trim_start_matches('\u{feff}');
+                if !extra.is_empty() {
+                    if !base.is_empty() && !base.ends_with('\n') {
+                        base.push('\n');
+                    }
+                    base.push_str(extra);
+                    if !base.ends_with('\n') {
+                        base.push('\n');
+                    }
+                    loaded += 1;
+                }
+            }
+        }
+    }
+    loaded
+}
+
 /// Pinyin key: the syllables without spaces.
 fn pinyin_key(pinyin: &str) -> std::iter::Filter<std::str::Bytes<'_>, fn(&u8) -> bool> {
     pinyin.bytes().filter(|b| *b != b' ')
@@ -599,6 +644,11 @@ impl MixedInput {
     /// it count as pinyin candidates; other codes are Wubi.
     fn is_pinyin_code(&self, code: &str) -> bool {
         self.syllables().spells(code)
+    }
+
+    /// Whether `syllable` is a single valid pinyin syllable (used by `Ctrl+Backspace` syllable pop).
+    pub fn is_pinyin_syllable(&self, syllable: &str) -> bool {
+        self.syllables().is_syllable(syllable)
     }
 
     /// Number of distinct candidates for a full Wubi code, including the large lexicon.

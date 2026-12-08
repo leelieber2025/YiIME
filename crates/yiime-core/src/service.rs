@@ -832,10 +832,12 @@ impl SegmentAnchor {
 /// What a Shift tap in the input box does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ShiftTapAction {
-    /// Toggle the inline English segment ("Shift 夹英文"): the box has something in it.
+    /// Toggle the inline English segment ("Shift 夹英文"): the draft already has content, or an
+    /// inline English segment is currently active.
     ToggleSegment,
-    /// The box is empty: switch the application's input mode to English (as a Shift tap in the
-    /// application does) and close the box at once, instead of leaving an empty box up.
+    /// The draft is empty (whether or not raw code letters have been typed): commit any unpicked
+    /// code letters to the application, switch its input mode to English (as a Shift tap in the
+    /// application does), and close the box at once.
     SwitchToEnglish,
 }
 
@@ -849,15 +851,29 @@ pub fn shift_keeps_mode(composing: bool, letters_committed: bool) -> bool {
 
 pub fn shift_tap_action(
     tsf: bool,
-    code_empty: bool,
+    _code_empty: bool,
     draft_empty: bool,
     english_segment: bool,
 ) -> ShiftTapAction {
-    if tsf && code_empty && draft_empty && !english_segment {
+    if tsf && draft_empty && !english_segment {
         ShiftTapAction::SwitchToEnglish
     } else {
         ShiftTapAction::ToggleSegment
     }
+}
+
+/// Whether clearing the last composition letter (`Esc` or `Backspace`) should close the TSF input
+/// box right away (matching Microsoft Pinyin / Wubi, instead of leaving an empty translation box
+/// up). Standalone hotkey boxes, non-empty drafts, inline English segments, recall sessions and
+/// in-flight translations stay open.
+pub fn close_empty_box_on_clear(
+    tsf: bool,
+    draft_empty: bool,
+    english_segment: bool,
+    recall: bool,
+    pending: bool,
+) -> bool {
+    tsf && draft_empty && !english_segment && !recall && !pending
 }
 
 /// State of an input box the DLL is waiting for after sending it the first letter.
@@ -1545,9 +1561,11 @@ mod tests {
     fn shift_tap_in_an_empty_box_switches_to_english_and_closes() {
         use ShiftTapAction::*;
         assert_eq!(shift_tap_action(true, true, true, false), SwitchToEnglish);
-        // Something to keep: the tap toggles the English segment, the box stays.
-        assert_eq!(shift_tap_action(true, false, true, false), ToggleSegment);
+        // Empty draft with raw code letters: commit letters and switch host to English.
+        assert_eq!(shift_tap_action(true, false, true, false), SwitchToEnglish);
+        // Draft already has content: the tap toggles the inline English segment, the box stays.
         assert_eq!(shift_tap_action(true, true, false, false), ToggleSegment);
+        assert_eq!(shift_tap_action(true, false, false, false), ToggleSegment);
         // Leaving an English segment that is still empty: back to Chinese in the box.
         assert_eq!(shift_tap_action(true, true, true, true), ToggleSegment);
         // The standalone box has no application to switch.
@@ -1555,6 +1573,15 @@ mod tests {
         assert!(shift_keeps_mode(true, false));
         assert!(!shift_keeps_mode(true, true));
         assert!(!shift_keeps_mode(false, false));
+
+        // Esc / Backspace emptying the code in a TSF box with an empty draft closes it at once.
+        assert!(close_empty_box_on_clear(true, true, false, false, false));
+        // Draft present, standalone box, inline English, recall or in-flight translation stays open.
+        assert!(!close_empty_box_on_clear(true, false, false, false, false));
+        assert!(!close_empty_box_on_clear(false, true, false, false, false));
+        assert!(!close_empty_box_on_clear(true, true, true, false, false));
+        assert!(!close_empty_box_on_clear(true, true, false, true, false));
+        assert!(!close_empty_box_on_clear(true, true, false, false, true));
     }
 
     #[test]

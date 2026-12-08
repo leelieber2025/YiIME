@@ -231,7 +231,7 @@ pub(super) unsafe fn paint(hwnd: HWND, state: &State) {
             .enumerate()
         {
             let row = composition.row_top + line * line_h;
-            if index == 0 {
+            if index == composition.selected_index() {
                 let rect = RECT {
                     left: left - 4,
                     top: row,

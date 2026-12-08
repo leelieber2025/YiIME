@@ -59,8 +59,9 @@ use windows_sys::Win32::UI::HiDpi::{
 use windows_sys::Win32::UI::Input::Ime::ImmAssociateContextEx;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     EnableWindow, GetKeyState, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP,
-    KEYEVENTF_UNICODE, SendInput, SetFocus, VK_CAPITAL, VK_CONTROL, VK_DELETE, VK_DOWN, VK_END,
-    VK_HOME, VK_LEFT, VK_LWIN, VK_MENU, VK_NEXT, VK_PRIOR, VK_RIGHT, VK_RWIN, VK_SHIFT, VK_UP,
+    KEYEVENTF_UNICODE, SendInput, SetFocus, VK_BACK, VK_CAPITAL, VK_CONTROL, VK_DELETE, VK_DOWN,
+    VK_END, VK_HOME, VK_LEFT, VK_LWIN, VK_MENU, VK_NEXT, VK_PRIOR, VK_RIGHT, VK_RWIN, VK_SHIFT,
+    VK_TAB, VK_UP,
 };
 use windows_sys::Win32::UI::Shell::{
     NIF_ICON, NIF_INFO, NIF_MESSAGE, NIF_SHOWTIP, NIF_TIP, NIIF_INFO, NIM_ADD, NIM_DELETE,
@@ -773,7 +774,7 @@ fn user_words_path() -> Option<PathBuf> {
 /// Records a pick (unless learning is off).
 fn remember_pick(state: &State, code: &str, word: &str) {
     if !SELF_TEST.load(Ordering::Relaxed) && option(Flag::Learn) && !state.private_field.get() {
-        state.learned.borrow_mut().record(code, word);
+        state.learned.borrow_mut().record_with_phrase(code, word);
     }
 }
 fn hint(state: &State) -> &'static str {
@@ -808,10 +809,26 @@ unsafe fn toggle_inline_english(hwnd: HWND, state: &State) {
         }
     }
 }
-/// Shift tap in an empty TSF box: like a Shift tap in the application, switch it to English, and
-/// close the box right away (end the session, give the focus back).
+/// Shift tap in a TSF box with an empty draft: like a Shift tap in the application, commit any
+/// unpicked code letters as-is, switch the application to English, and close the box right away.
 unsafe fn switch_to_english(hwnd: HWND, state: &State) {
     let receiver = state.tsf_receiver.get();
+    let code = state.composition.borrow().code.clone();
+    if let Some(letters) = yiime_core::literal_code(&code) {
+        service_log(
+            "session end: Shift tap with raw code, committing letters and switching to English",
+        );
+        unsafe {
+            commit_to_target(hwnd, state, &letters);
+            if IsWindowVisible(hwnd) == 0
+                && !receiver.is_null()
+                && !send_tsf_english(receiver, hwnd)
+            {
+                service_log("Shift 切换英文：输入法没有响应");
+            }
+        }
+        return;
+    }
     service_log("session end: Shift tap in the empty box, switching to English");
     unsafe {
         cancel_session(hwnd, state);

@@ -67,6 +67,20 @@ pub enum ForgetResult {
     MemoryOnly,
 }
 
+/// Maximum gap (seconds) between two consecutive picks to form a dynamic phrase.
+const PHRASE_WINDOW_SECS: u64 = 10;
+
+fn is_cjk_phrase(word: &str) -> bool {
+    !word.is_empty()
+        && word.chars().all(|ch| {
+            ('\u{3400}'..='\u{9fff}').contains(&ch) || ('\u{20000}'..='\u{2ffff}').contains(&ch)
+        })
+}
+
+fn is_ascii_code(code: &str) -> bool {
+    !code.is_empty() && code.bytes().all(|b| b.is_ascii_lowercase())
+}
+
 pub struct Learned {
     stats: HashMap<String, HashMap<String, Stat>>,
     path: Option<PathBuf>,
@@ -81,6 +95,8 @@ pub struct Learned {
     pending_records: Vec<(String, String, u64)>,
     dirty: bool,
     last_save: Option<Instant>,
+    /// Previous Chinese pick in the current burst, for dynamic phrase creation.
+    last_pick: Option<(String, String, u64)>,
 }
 
 impl Default for Learned {
@@ -96,6 +112,7 @@ impl Default for Learned {
             forgotten: HashSet::new(),
             pending_records: Vec::new(),
             last_save: None,
+            last_pick: None,
         }
     }
 }
@@ -124,6 +141,7 @@ impl Learned {
             forgotten: HashSet::new(),
             pending_records: Vec::new(),
             last_save: None,
+            last_pick: None,
         };
         let Some(path) = learned.path.clone() else {
             return learned;
@@ -248,6 +266,63 @@ impl Learned {
     /// word has a TAB or newline.
     pub fn record(&mut self, code: &str, word: &str) -> bool {
         self.record_at(code, word, now_secs())
+    }
+
+    /// Breaks the dynamic phrase chain (e.g. when clearing the box or typing punctuation).
+    pub fn break_phrase(&mut self) {
+        self.last_pick = None;
+    }
+
+    /// Records a pick and, when two consecutive Chinese picks occur within [`PHRASE_WINDOW_SECS`],
+    /// also records their combined dynamic phrase (promoted once its score reaches [`PROMOTE_SCORE`]).
+    pub fn record_with_phrase(&mut self, code: &str, word: &str) -> bool {
+        self.record_with_phrase_at(code, word, now_secs())
+    }
+
+    pub fn record_with_phrase_at(&mut self, code: &str, word: &str, now: u64) -> bool {
+        let ok = self.record_at(code, word, now);
+        let clean_code = code.replace('\'', "");
+        if ok && is_ascii_code(&clean_code) && is_cjk_phrase(word) {
+            if let Some((prev_code, prev_word, prev_now)) = &self.last_pick
+                && now.saturating_sub(*prev_now) <= PHRASE_WINDOW_SECS
+            {
+                let combined_word = format!("{prev_word}{word}");
+                let combined_chars = combined_word.chars().count();
+                let combined_code = format!("{prev_code}{clean_code}");
+                if (2..=6).contains(&combined_chars) && combined_code.len() <= crate::MAX_CODE_LEN {
+                    self.record_at(&combined_code, &combined_word, now);
+                }
+            }
+            self.last_pick = if word.chars().count() <= 4 {
+                Some((clean_code, word.to_owned(), now))
+            } else {
+                None
+            };
+        } else {
+            self.last_pick = None;
+        }
+        ok
+    }
+
+    /// Promoted words learned for `code` (score >= [`PROMOTE_SCORE`]), strongest first.
+    /// Used to surface dynamically created phrases that are not in the static dictionary.
+    pub fn promoted_words(&self, code: &str) -> Vec<String> {
+        self.promoted_words_at(code, now_secs())
+    }
+
+    pub fn promoted_words_at(&self, code: &str, now: u64) -> Vec<String> {
+        let Some(words) = self.stats.get(code) else {
+            return Vec::new();
+        };
+        let mut promoted: Vec<(f64, &str)> = words
+            .iter()
+            .filter_map(|(word, stat)| {
+                let s = stat.score_at(now);
+                (s >= PROMOTE_SCORE).then_some((s, word.as_str()))
+            })
+            .collect();
+        promoted.sort_by(|a, b| b.0.total_cmp(&a.0).then_with(|| a.1.cmp(b.1)));
+        promoted.into_iter().map(|(_, w)| w.to_owned()).collect()
     }
 
     pub fn record_at(&mut self, code: &str, word: &str, now: u64) -> bool {
@@ -740,5 +815,22 @@ mod tests {
         assert_eq!(reloaded.score_at("aaaa", "甲", NOW + 1), 0.0);
         assert!(reloaded.score_at("bbbb", "乙", NOW + 1) > 0.9);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn dynamic_phrase_is_promoted_after_two_consecutive_bursts() {
+        let mut learned = Learned::default();
+        // First time: records combined phrase at score 1.0 (not promoted yet).
+        learned.record_with_phrase_at("gu", "骨", NOW);
+        learned.record_with_phrase_at("mianyi", "免疫", NOW + 1);
+        assert!(learned.promoted_words_at("gumianyi", NOW + 1).is_empty());
+        // Break chain, then type the same combination a second time: reaches >= PROMOTE_SCORE.
+        learned.break_phrase();
+        learned.record_with_phrase_at("gu", "骨", NOW + 20);
+        learned.record_with_phrase_at("mianyi", "免疫", NOW + 21);
+        assert_eq!(
+            learned.promoted_words_at("gumianyi", NOW + 21),
+            vec!["骨免疫".to_owned()]
+        );
     }
 }

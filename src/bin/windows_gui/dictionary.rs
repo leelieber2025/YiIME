@@ -13,6 +13,24 @@ pub(super) fn frequency_words_path() -> Option<PathBuf> {
         .find(|path| path.is_file())
 }
 
+/// Directories scanned for extra `*.txt` domain lexicons (e.g. `YiIME-bio-words.txt`), merged
+/// into the large lexicon at startup without overwriting `YiIME-words.txt` on upgrades.
+fn extra_word_dirs(words_path: &std::path::Path) -> Vec<PathBuf> {
+    let mut dirs = Vec::new();
+    if let Some(parent) = words_path.parent() {
+        dirs.push(parent.join("dicts"));
+    }
+    if let Ok(exe) = std::env::current_exe()
+        && let Some(dir) = exe.parent()
+    {
+        dirs.push(dir.join("dicts"));
+    }
+    if let Some(appdata) = std::env::var_os("APPDATA") {
+        dirs.push(PathBuf::from(appdata).join("YiIME").join("dicts"));
+    }
+    dirs
+}
+
 /// Builds the bundled dictionaries plus the large lexicon off the UI thread, publishes the
 /// complete snapshot in `ready` (queries never see a partial index), then posts `message` to
 /// `hwnd` so the window can switch to it. `warm` also builds the initials index first.
@@ -26,7 +44,7 @@ pub(super) fn load_full_in_background(
     error_message: u32,
 ) {
     std::thread::spawn(move || {
-        let words = match std::fs::read_to_string(&path) {
+        let mut words = match std::fs::read_to_string(&path) {
             Ok(words) => words,
             Err(err) => {
                 let permanent = usize::from(err.kind() == std::io::ErrorKind::NotFound);
@@ -34,6 +52,9 @@ pub(super) fn load_full_in_background(
                 return;
             }
         };
+        let extra_dirs = extra_word_dirs(&path);
+        let dir_refs: Vec<&std::path::Path> = extra_dirs.iter().map(PathBuf::as_path).collect();
+        yiime_core::append_extra_word_dirs(&mut words, &dir_refs);
         let mut full = MixedInput::bundled().with_frequency_words(words);
         if let Some(user_words) = &user_words {
             full = full.with_user_words(user_words);

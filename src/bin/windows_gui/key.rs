@@ -72,10 +72,11 @@ unsafe fn pick_char_of_word(hwnd: HWND, state: &State, last: bool) -> bool {
     }
     true
 }
-/// Space: pick the first candidate (a partial candidate leaves the remaining syllables), or
+/// Space: pick the highlighted candidate (a partial candidate leaves the remaining syllables), or
 /// commit the raw letters if there is none.
 unsafe fn pick_first_or_raw(hwnd: HWND, state: &State) {
-    if unsafe { !pick(hwnd, state, 0) } {
+    let index = state.composition.borrow().selected_index();
+    if unsafe { !pick(hwnd, state, index) } {
         let raw = state.composition.borrow().code.clone();
         unsafe {
             commit_into_draft(hwnd, state, &raw);
@@ -318,13 +319,35 @@ unsafe fn run_key_action(hwnd: HWND, state: &State, ch: char, action: KeyAction)
             true
         }
         KeyAction::ClearCode => {
-            unsafe { set_code(hwnd, state, String::new()) };
+            if yiime_core::close_empty_box_on_clear(
+                state.tsf_service && !state.tsf_receiver.get().is_null(),
+                unsafe { GetWindowTextLengthW(state.edit) } == 0,
+                state.english.get(),
+                state.recall_session.get(),
+                state.pending.get(),
+            ) {
+                unsafe { cancel_session(hwnd, state) };
+            } else {
+                unsafe { set_code(hwnd, state, String::new()) };
+            }
             true
         }
         KeyAction::Backspace => {
             let mut code = state.composition.borrow().code.clone();
             code.pop();
-            unsafe { set_code(hwnd, state, code) };
+            if code.is_empty()
+                && yiime_core::close_empty_box_on_clear(
+                    state.tsf_service && !state.tsf_receiver.get().is_null(),
+                    unsafe { GetWindowTextLengthW(state.edit) } == 0,
+                    state.english.get(),
+                    state.recall_session.get(),
+                    state.pending.get(),
+                )
+            {
+                unsafe { cancel_session(hwnd, state) };
+            } else {
+                unsafe { set_code(hwnd, state, code) };
+            }
             true
         }
         KeyAction::Page { forward } => {
@@ -543,6 +566,46 @@ pub(super) unsafe extern "system" fn edit_proc(
                 return 0;
             }
         }
+        // Auto-pair Backspace: when the caret sits between an empty paired mark (`（|）`, `“|”`),
+        // remove both characters in one Backspace press.
+        WM_KEYDOWN
+            if w as u16 == VK_BACK
+                && state.composition.borrow().code.is_empty()
+                && option(Flag::AutoPair)
+                && unsafe { GetKeyState(VK_CONTROL as i32) } >= 0
+                && unsafe { GetKeyState(VK_MENU as i32) } >= 0 =>
+        {
+            let mut start = 0u32;
+            let mut end = 0u32;
+            unsafe {
+                SendMessageW(
+                    state.edit,
+                    EM_GETSEL,
+                    &mut start as *mut u32 as usize,
+                    &mut end as *mut u32 as isize,
+                );
+            }
+            if start == end
+                && start > 0
+                && let (Some(before), Some(after)) = (
+                    unsafe { char_before_caret(state.edit) }.and_then(|u| char::from_u32(u as u32)),
+                    unsafe { char_after_caret(state.edit) }.and_then(|u| char::from_u32(u as u32)),
+                )
+                && yiime_core::is_empty_pair(before, after)
+            {
+                state.swallow_char.set(true);
+                unsafe {
+                    SendMessageW(
+                        state.edit,
+                        EM_SETSEL,
+                        (start - 1) as usize,
+                        (end + 1) as isize,
+                    );
+                    insert_text(state, "");
+                }
+                return 0;
+            }
+        }
         WM_KEYDOWN if !state.composition.borrow().code.is_empty() => {
             let key = w as u16;
             if key == VK_PRIOR || key == VK_NEXT {
@@ -551,11 +614,42 @@ pub(super) unsafe extern "system" fn edit_proc(
                 }
                 return 0;
             }
-            if [
-                VK_LEFT, VK_RIGHT, VK_UP, VK_DOWN, VK_HOME, VK_END, VK_DELETE,
-            ]
-            .contains(&key)
-            {
+            if key == VK_TAB {
+                let shift = unsafe { GetKeyState(VK_SHIFT as i32) } < 0;
+                state.swallow_char.set(true);
+                unsafe {
+                    turn_page(hwnd, state, !shift);
+                }
+                return 0;
+            }
+            if key == VK_BACK && unsafe { GetKeyState(VK_CONTROL as i32) } < 0 {
+                state.swallow_char.set(true);
+                let code = state.composition.borrow().code.clone();
+                let next = yiime_core::pop_syllable(&state.input.borrow(), &code);
+                if next.is_empty()
+                    && yiime_core::close_empty_box_on_clear(
+                        state.tsf_service && !state.tsf_receiver.get().is_null(),
+                        unsafe { GetWindowTextLengthW(state.edit) } == 0,
+                        state.english.get(),
+                        state.recall_session.get(),
+                        state.pending.get(),
+                    )
+                {
+                    unsafe { cancel_session(hwnd, state) };
+                } else {
+                    unsafe { set_code(hwnd, state, next) };
+                }
+                return 0;
+            }
+            if key == VK_DOWN || key == VK_RIGHT || key == VK_UP || key == VK_LEFT {
+                let forward = key == VK_DOWN || key == VK_RIGHT;
+                state.composition.borrow_mut().move_selection(forward);
+                unsafe {
+                    relayout(hwnd, state);
+                }
+                return 0;
+            }
+            if [VK_HOME, VK_END, VK_DELETE].contains(&key) {
                 return 0;
             }
         }

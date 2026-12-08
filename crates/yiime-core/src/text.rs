@@ -60,11 +60,11 @@ pub fn to_traditional(text: &str) -> String {
     out
 }
 
-/// Full-width punctuation in Chinese mode; `.` and `:` after a digit stay half-width (`3.5`,
-/// `10:30`). Quotes are handled by [`Quotes`].
+/// Full-width punctuation in Chinese mode; `.`, `:` and `,` after a digit stay half-width (`3.5`,
+/// `10:30`, `1,000`). Quotes are handled by [`Quotes`].
 pub fn full_width(ch: char, after_digit: bool) -> Option<&'static str> {
     Some(match ch {
-        ',' => "，",
+        ',' if !after_digit => "，",
         '.' if !after_digit => "。",
         '?' => "？",
         '!' => "！",
@@ -106,6 +106,15 @@ pub fn closing_pair(open: &str) -> Option<&'static str> {
 /// over instead of typed again).
 pub fn is_closing(text: &str) -> bool {
     matches!(text, "”" | "’" | "）" | "》" | "】" | "｝" | "」")
+}
+
+/// Whether `before` and `after` form an empty auto-closed pair (e.g. `（|）`, `“|”`), so Backspace
+/// removes both characters at once.
+pub fn is_empty_pair(before: char, after: char) -> bool {
+    let mut buf = [0u8; 4];
+    closing_pair(before.encode_utf8(&mut buf))
+        .and_then(|close| close.chars().next())
+        .is_some_and(|close| close == after)
 }
 
 /// Open/closed state of Chinese quotes (single and double tracked separately).
@@ -247,7 +256,7 @@ mod tests {
     fn tsf_virtual_key_punctuation_matches_v11_table() {
         let v11 = |key: u16, shift: bool, after_digit: bool| -> Option<&'static str> {
             Some(match (key, shift) {
-                (0xBC, false) => "，",
+                (0xBC, false) if !after_digit => "，",
                 (0xBC, true) => "《",
                 (0xBE, false) if !after_digit => "。",
                 (0xBE, true) => "》",
@@ -284,5 +293,10 @@ mod tests {
                 }
             }
         }
+        assert!(is_empty_pair('（', '）'));
+        assert!(is_empty_pair('“', '”'));
+        assert!(is_empty_pair('《', '》'));
+        assert!(!is_empty_pair('（', '”'));
+        assert!(!is_empty_pair('a', 'b'));
     }
 }

@@ -63,6 +63,8 @@ pub struct Composer {
     pub code: String,
     pub candidates: Vec<Candidate>,
     pub page: usize,
+    /// Highlighted candidate index on the current page (0-based; Space commits this item).
+    pub selected: usize,
     /// Candidates per page (re-read from settings on every refresh).
     pub page_size: usize,
     /// Display text → hint: remaining Wubi keys for a Wubi match, or a full-code `(trwu)` for others.
@@ -147,6 +149,35 @@ impl Composer {
             candidates.retain(|item| seen.insert((item.text.clone(), item.rest.clone())));
         }
         if options.learn {
+            // Surface dynamically learned phrases not present in the static dictionary.
+            let promoted = learned.promoted_words(&code);
+            if !promoted.is_empty() {
+                let insert_at = candidates.iter().take_while(|c| c.user).count();
+                let mut offset = 0;
+                for word in promoted {
+                    let display = if options.traditional {
+                        to_traditional(&word)
+                    } else {
+                        word
+                    };
+                    if !candidates
+                        .iter()
+                        .any(|c| c.text == display && c.rest.is_empty())
+                    {
+                        candidates.insert(
+                            insert_at + offset,
+                            Candidate {
+                                text: display,
+                                source: Source::Pinyin,
+                                complete: true,
+                                rest: String::new(),
+                                user: false,
+                            },
+                        );
+                        offset += 1;
+                    }
+                }
+            }
             if options.pinyin_first {
                 let exact_pinyin = candidates
                     .iter()
@@ -161,9 +192,39 @@ impl Composer {
                 learned.reorder(&code, &mut candidates);
             }
         }
+        // Insert quick date/time and scientific symbol candidates right after exact complete
+        // Wubi/Pinyin matches (capped at 3 so they always appear on page 1 without displacing #1).
+        let specials = crate::special::special_candidates(&code);
+        if !specials.is_empty() {
+            let exact_end = candidates
+                .iter()
+                .take_while(|c| c.complete && c.source != Source::Abbreviation)
+                .count()
+                .min(3);
+            let mut offset = 0;
+            for text in specials {
+                if !candidates
+                    .iter()
+                    .any(|c| c.text == text && c.rest.is_empty())
+                {
+                    candidates.insert(
+                        exact_end + offset,
+                        Candidate {
+                            text,
+                            source: Source::Pinyin,
+                            complete: true,
+                            rest: String::new(),
+                            user: false,
+                        },
+                    );
+                    offset += 1;
+                }
+            }
+        }
         self.candidates = candidates;
         self.code = code;
         self.page = 0;
+        self.selected = 0;
     }
     pub fn is_composing(&self) -> bool {
         !self.code.is_empty()
@@ -191,6 +252,34 @@ impl Composer {
         } else {
             self.page.saturating_sub(1)
         };
+        self.selected = 0;
+    }
+    /// Clamped highlighted candidate index on the current page.
+    pub fn selected_index(&self) -> usize {
+        self.selected.min(self.page_items().len().saturating_sub(1))
+    }
+    /// Moves the candidate highlight forward (`↓`/`→`) or backward (`↑`/`←`), turning the page
+    /// automatically when crossing a page boundary.
+    pub fn move_selection(&mut self, forward: bool) {
+        let len = self.page_items().len();
+        if len == 0 {
+            self.selected = 0;
+            return;
+        }
+        let cur = self.selected_index();
+        if forward {
+            if cur + 1 < len {
+                self.selected = cur + 1;
+            } else if self.page + 1 < self.page_count() {
+                self.page += 1;
+                self.selected = 0;
+            }
+        } else if cur > 0 {
+            self.selected = cur - 1;
+        } else if self.page > 0 {
+            self.page -= 1;
+            self.selected = self.page_items().len().saturating_sub(1);
+        }
     }
     /// The `index`th candidate on this page; None past the end (e.g. 7 with 5 per page).
     pub fn candidate_at(&self, index: usize) -> Option<Pick> {
@@ -398,6 +487,36 @@ pub fn paging_direction(ch: char, comma_period: bool) -> Option<bool> {
     }
 }
 
+/// Deletes the last pinyin syllable (or trailing segment after `'`) for `Ctrl+Backspace`.
+/// Short codes with no clear split (e.g. a 4-letter Wubi code) are cleared outright.
+pub fn pop_syllable(input: &MixedInput, code: &str) -> String {
+    let trimmed = code.trim_end_matches('\'');
+    if trimmed.is_empty() {
+        return String::new();
+    }
+    if let Some(pos) = trimmed.rfind('\'') {
+        return trimmed[..pos].to_owned();
+    }
+    let bytes = trimmed.as_bytes();
+    // Try longest valid trailing pinyin syllable (2..=6 chars), falling back to 1-char syllable.
+    let max_syl = bytes.len().min(6);
+    for syl_len in (2..=max_syl).rev() {
+        let split = bytes.len() - syl_len;
+        if split == 0 {
+            continue;
+        }
+        let tail = &trimmed[split..];
+        let head = &trimmed[..split];
+        if input.is_pinyin_syllable(tail) && input.pinyin_continues(head) {
+            return head.to_owned();
+        }
+    }
+    if bytes.len() > 4 {
+        return trimmed[..bytes.len() - 1].to_owned();
+    }
+    String::new()
+}
+
 /// Virtual-key paging on a US layout (the keys the README lists): `-` `=` and PageUp/PageDown
 /// always, `,` `.` when `comma_period` is on. Shifted keys are not paging (`+` `_` `<` `>`).
 /// Some(true) = next page, Some(false) = previous.
@@ -487,5 +606,50 @@ mod tests {
         assert_eq!(shuangpin_complete_and_pending("n'"), ("", Some('n')));
         composer.set_code(&input, "nih'".into(), &options, &learned);
         assert!(composer.candidates.iter().all(|c| !c.rest.ends_with('\'')));
+    }
+
+    #[test]
+    fn move_selection_and_pop_syllable_and_dynamic_phrase() {
+        let pinyin = "...\n一\tyi\t100\n二\tyi\t90\n三\tyi\t80\n四\tyi\t70\n五\tyi\t60\n六\tyi\t50\n中\tzhong\t100\n国\tguo\t100\n";
+        let input = crate::MixedInput::from_rime("...\n", pinyin);
+        let options = ComposeOptions {
+            page_size: 3,
+            traditional: false,
+            learn: true,
+            fuzzy: false,
+            pinyin_first: true,
+            common_only: false,
+            shuangpin: None,
+        };
+        let mut learned = Learned::default();
+        let mut composer = Composer::default();
+        composer.set_code(&input, "yi".into(), &options, &learned);
+        assert_eq!(composer.selected_index(), 0);
+        composer.move_selection(true);
+        assert_eq!(composer.selected_index(), 1);
+        composer.move_selection(true);
+        assert_eq!(composer.selected_index(), 2);
+        // Crossing page boundary advances to page 1, index 0.
+        composer.move_selection(true);
+        assert_eq!(composer.page, 1);
+        assert_eq!(composer.selected_index(), 0);
+        // Stepping back returns to page 0, last item.
+        composer.move_selection(false);
+        assert_eq!(composer.page, 0);
+        assert_eq!(composer.selected_index(), 2);
+
+        // Ctrl+Backspace pops the trailing pinyin syllable.
+        assert_eq!(pop_syllable(&input, "zhongguo"), "zhong");
+        assert_eq!(pop_syllable(&input, "zhong'guo"), "zhong");
+        assert_eq!(pop_syllable(&input, "fikh"), "");
+
+        // Dynamic phrase promoted in Learned surfaces as a candidate under its combined code.
+        learned.record_with_phrase("zhong", "中");
+        learned.record_with_phrase("guo", "国");
+        learned.break_phrase();
+        learned.record_with_phrase("zhong", "中");
+        learned.record_with_phrase("guo", "国");
+        composer.set_code(&input, "zhongguo".into(), &options, &learned);
+        assert_eq!(composer.candidates[0].text, "中国");
     }
 }

@@ -34,6 +34,8 @@ mod request;
 mod service;
 mod settings;
 mod shuangpin;
+#[cfg(feature = "engine")]
+mod special;
 mod style;
 #[cfg(feature = "engine")]
 mod table;
@@ -43,7 +45,8 @@ mod translate;
 
 #[cfg(feature = "engine")]
 pub use dict::{
-    COMMON_FREQUENCY_FLOOR, Candidate, MixedInput, Source, is_common_text, is_gb2312_hanzi,
+    COMMON_FREQUENCY_FLOOR, Candidate, MixedInput, Source, append_extra_word_dirs, is_common_text,
+    is_gb2312_hanzi,
 };
 #[cfg(feature = "engine")]
 pub use draft::Draft;
@@ -51,7 +54,7 @@ pub use draft::Draft;
 pub use engine::{
     CANDIDATE_PAGES, CodeEdit, ComposeOptions, Composer, Flushed, LetterAction, LetterRules, Pick,
     auto_commits_four, char_of_word, classify_letter, edit_code, paging_direction,
-    paging_direction_vk, pushes_fifth, selection_index, shown_candidate,
+    paging_direction_vk, pop_syllable, pushes_fifth, selection_index, shown_candidate,
     shuangpin_complete_and_pending,
 };
 pub use history::{HISTORY_CAP, HISTORY_FILE, History, HistoryEntry, history_label};
@@ -85,11 +88,12 @@ pub use service::{
     RECEIPT_GIVEUP_SECS, RECEIPT_WARN_SECS, REQUEST_TIMEOUT_MS, Restore, Resubmit, SegmentAnchor,
     ServiceHealth, ShiftTapAction, Startup, TRAY_WINDOW_TITLE, TSF_PROTOCOL, TSF_RECEIVER_CLASS,
     UnconfirmedCommit, WATCHDOG_GRACE, WATCHDOG_LIMIT, Watchdog, WatchedHosts, can_auto_restore,
-    caret_anchor, commit_digest, commit_request_state, commit_targets, duplicate_commit,
-    english_ends_session, field_scope, focused_first, handle_from_wire, hide_empty_box, key_route,
-    keys_to_give_back, late_commit_landed, left_field, may_share_service, needs_private_editor,
-    next_held_id, pass_reason, private_scope, redirect_to_focused, restore_left_draft, resubmit,
-    retain_receipt, service_window_title, shift_keeps_mode, shift_tap_action, startup_state,
+    caret_anchor, close_empty_box_on_clear, commit_digest, commit_request_state, commit_targets,
+    duplicate_commit, english_ends_session, field_scope, focused_first, handle_from_wire,
+    hide_empty_box, key_route, keys_to_give_back, late_commit_landed, left_field,
+    may_share_service, needs_private_editor, next_held_id, pass_reason, private_scope,
+    redirect_to_focused, restore_left_draft, resubmit, retain_receipt, service_window_title,
+    shift_keeps_mode, shift_tap_action, startup_state,
 };
 pub use settings::{
     AZURE_KEY_FILE, ApiSettings, DEFAULT_HISTORY_KEY, DEFAULT_URL, Engine, Flag, GOOGLE_KEY_FILE,
@@ -99,12 +103,14 @@ pub use settings::{
     llm_backup_hint, llm_url_allowed, parse_page_size, plain_cell, scaled_dpi, ui_scale_to_write,
 };
 pub use shuangpin::Shuangpin;
+#[cfg(feature = "engine")]
+pub use special::{LocalDateTime, local_now, special_candidates, special_candidates_at};
 pub use style::{TranslationStyle, system_prompt};
 #[cfg(feature = "engine")]
 pub use text::to_traditional;
 pub use text::{
-    Quotes, closing_pair, full_width, is_closing, key_char, single_line, typed_from_layout,
-    us_key_char,
+    Quotes, closing_pair, full_width, is_closing, is_empty_pair, key_char, single_line,
+    typed_from_layout, us_key_char,
 };
 #[cfg(feature = "translate")]
 pub use translate::{
