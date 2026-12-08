@@ -6,6 +6,21 @@
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-08
+
+**升级后请重启电脑。**
+
+### 新增
+
+- 主大词库 `YiIME-words.txt` 并入 1683 条现代生物科研高频词条（如「示踪」`fikh` / `shizong`），低词频排在日常词之后，五笔与拼音开箱即用。
+
+### 修复
+
+- 导入的拼音用户词库（搜狗 `.scel`、文本词表等）自动按五笔 86 规则派生四码编码，已导入的词无需重导即可直接用五笔打出，并在拼音候选旁显示五笔提示。
+- Windows 普通五笔（文档内直接组字）启动时同样扫描并加载 `dicts/` 里的扩展词库，与造字翻译框保持一致。
+- Windows 普通五笔（文档内直接组字）支持日期、时间与科研符号编码（`rq`、`vrq`、`sj`、`vsj`、`vxl`、`vfh`、`vjt`、`vsb` 等）。
+- 动态短语学习连打两次中文词时同步记录标准五笔四码，五笔连打或拼音连打后均可按五笔打出新学短语。
+
 ## [0.3.1] - 2026-12-08
 
 **升级后请重启电脑。**
@@ -424,7 +439,8 @@ Linux：
 
 - 命令行工具 `yiime`（`query` 查候选、`translate` 测试翻译），提供 tar.gz 与 .deb。
 
-[Unreleased]: https://github.com/leelieber2025/YiIME/compare/v0.3.1...HEAD
+[Unreleased]: https://github.com/leelieber2025/YiIME/compare/v0.3.2...HEAD
+[0.3.2]: https://github.com/leelieber2025/YiIME/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/leelieber2025/YiIME/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/leelieber2025/YiIME/compare/v0.2.8...v0.3.0
 [0.2.8]: https://github.com/leelieber2025/YiIME/compare/v0.2.7...v0.2.8
