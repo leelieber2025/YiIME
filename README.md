@@ -105,7 +105,7 @@ YiIME 译是一个 Windows 10/11 输入法（TSF）：五笔和拼音可以混�
 
 ### macOS（测试版）
 
-发布里的 `YiIME-<版本>-macos-beta.pkg`（0.1.2 起）是**测试版**：通用二进制，**没有签名和公证**，Gatekeeper 会拦截，需要在“系统设置 → 隐私与安全性”里允许；只有免费 Google 翻译（可在钥匙串里配置大模型，见 SECURITY.md），没有设置界面。
+发布里的 `YiIME-<版本>-macos-beta.pkg`（0.1.2 起）是**测试版**：通用二进制，**没有签名和公证**，Gatekeeper 会拦截，需要在“系统设置 → 隐私与安全性”里允许；词库与 Windows 相同（含白霜大词库），用户词库和自学习保存在 `~/Library/Application Support/YiIME`；只有免费 Google 翻译（可在钥匙串里配置大模型，见 SECURITY.md），没有设置界面。
 在 GitHub Actions 的 macOS 26 虚拟机上，输入法能注册，但系统不让自动启用：要在“系统设置”里由用户确认，而“添加输入法”列表里也找不到它（可能是因为没有签名，或者要重新登录，原因待查），所以端到端测试没能跑完。正式版需要 Apple Developer ID 签名与公证，构建脚本已支持（见 [SIGNING.md](SIGNING.md)）。
 
 ### Linux（命令行）

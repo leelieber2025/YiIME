@@ -6,6 +6,10 @@
 
 ## [Unreleased]
 
+### 修复
+
+- macOS 输入法打包并加载白霜大词库 `YiIME-words.txt`（含「示踪」「的时候」等词），并从 `~/Library/Application Support/YiIME` 读取用户词库、`dicts/` 扩展词库与自学习记录，与 Windows / 命令行候选质量对齐。缺省用户文件或目录时回退到内置词库，不会因此无法输入。
+
 ## [0.3.2] - 2026-12-08
 
 **升级后请重启电脑。**

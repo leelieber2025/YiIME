@@ -39,6 +39,19 @@ guard let server = IMKServer(name: connection, bundleIdentifier: Bundle.main.bun
     exit(1)
 }
 candidatesWindow = IMKCandidates(server: server, panelType: kIMKSingleRowSteppingCandidatePanel)
+// Frost lexicon is read-only inside the app bundle; user words and learning need a writable folder.
+let resources = Bundle.main.resourcePath ?? ""
+let userDir: String = {
+    let root = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+        ?? URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true)
+            .appendingPathComponent("Library/Application Support", isDirectory: true)
+    return root.appendingPathComponent("YiIME", isDirectory: true).path
+}()
+resources.withCString { resourcesPtr in
+    userDir.withCString { userPtr in
+        yiime_init(resources.isEmpty ? nil : resourcesPtr, userPtr)
+    }
+}
 DispatchQueue.global(qos: .userInitiated).async { yiime_preload() }
 NSLog("YiIME: IMKServer 已启动（%@）", connection)
 NSApplication.shared.run()

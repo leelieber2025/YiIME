@@ -44,6 +44,8 @@ for dir in wubi pinyin wubi_extra opencc frost; do
     mkdir -p "$app/Contents/Resources/data/$dir"
     find "data/$dir" -maxdepth 1 \( -name 'LICENSE*' -o -name AUTHORS \) -exec cp {} "$app/Contents/Resources/data/$dir/" \;
 done
+# Runtime lexicon (not compiled into the binary), same file Windows and the CLI load.
+cp data/frost/YiIME-words.txt "$app/Contents/Resources/data/frost/YiIME-words.txt"
 plutil -lint "$app/Contents/Info.plist"
 if [ -n "${MACOS_SIGN_IDENTITY:-}" ]; then
     codesign --force --deep --options runtime --timestamp --sign "$MACOS_SIGN_IDENTITY" "$app"

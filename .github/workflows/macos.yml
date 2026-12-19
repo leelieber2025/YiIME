@@ -35,6 +35,8 @@ jobs:
           test "$(/usr/libexec/PlistBuddy -c 'Print :ComponentInputModeDict:tsInputModeListKey:com.yiime.inputmethod.YiIME.Hans:TISInputSourceID' "$app/Contents/Info.plist")" = 'com.yiime.inputmethod.YiIME.Hans'
           lipo -archs "$app/Contents/MacOS/YiIME" | grep -q arm64
           lipo -archs "$app/Contents/MacOS/YiIME" | grep -q x86_64
+          test -f "$app/Contents/Resources/data/frost/YiIME-words.txt"
+          grep -q $'示踪\t' "$app/Contents/Resources/data/frost/YiIME-words.txt"
           codesign --verify --verbose "$app"
       # Experimental: macOS 26 runners do not allow enabling an unsigned input method yet.
       - name: End-to-end GUI test (install, select input source, type in TextEdit)

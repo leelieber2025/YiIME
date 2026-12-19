@@ -40,6 +40,16 @@
   `com.yiime.inputmethod.YiIME` 偏好设置里配置了大模型时，Google 失败后改用大模型。
 - 系统代理（`HTTPS_PROXY` 等环境变量）会被遵循；没有其他遥测、统计或更新检查。
 
+## 本机保存的文件（macOS）
+
+用户词库与自学习写在当前用户目录，安装位置 `/Library/Input Methods/YiIME.app` 只读。macOS 没有 Windows DPAPI，学习记录以与核心 `PlainSealer` 相同的方式保存在本机（文件权限随用户主目录）。
+
+| 位置 | 内容 | 保护 | 默认 |
+| --- | --- | --- | --- |
+| `~/Library/Application Support/YiIME/user_words.txt` | 用户词库（“词 编码”） | 明文 | 由你创建 |
+| `~/Library/Application Support/YiIME/dicts/` | 额外 `*.txt` 词库 | 明文 | 由你创建 |
+| `~/Library/Application Support/YiIME/learned.dat` | 自学习：编码 → 选过的词、分数和最后使用时间 | 本机文件，临时文件 + 原子替换写入 | 开启 |
+
 ## 本机保存的文件（Windows）
 
 所有用户数据都在当前用户目录下。DPAPI = Windows 数据保护 API，按当前 Windows 账户加密，

@@ -3,29 +3,46 @@
 //! An [`Ime`] is one input session: code composition, the Chinese draft, and Shift-tap inline
 //! English. Strings are UTF-8 C strings; returned strings must be freed with [`yiime_string_free`].
 
+mod runtime;
+
+use runtime::{learn_enabled, runtime, set_init_paths, with_learned, with_learned_mut};
 use serde_json::json;
 use std::ffi::{CStr, CString, c_char};
-use std::sync::OnceLock;
+use std::path::PathBuf;
 use yiime_core::{
-    ApiSettings, ComposeOptions, Composer, Draft, Engine, Flushed, Learned, LetterAction,
-    LetterRules, MixedInput, Pick, Quotes, RequestGate, classify_letter, is_literal_in_english,
-    literal_code, paging_direction,
+    ApiSettings, ComposeOptions, Composer, Draft, Engine, Flushed, LetterAction, LetterRules,
+    MixedInput, Pick, Quotes, RequestGate, classify_letter, is_literal_in_english, literal_code,
+    paging_direction,
 };
 
 fn input() -> &'static MixedInput {
-    static INPUT: OnceLock<MixedInput> = OnceLock::new();
-    INPUT.get_or_init(MixedInput::bundled)
+    let runtime = runtime();
+    runtime.refresh_user_words();
+    &runtime.input
 }
 
-const OPTIONS: ComposeOptions = ComposeOptions {
-    page_size: 9,
-    traditional: false,
-    learn: false,
-    fuzzy: false,
-    pinyin_first: false,
-    common_only: true,
-    shuangpin: None,
-};
+fn options() -> ComposeOptions {
+    ComposeOptions {
+        page_size: 9,
+        traditional: false,
+        learn: learn_enabled(),
+        fuzzy: false,
+        pinyin_first: false,
+        common_only: true,
+        shuangpin: None,
+    }
+}
+
+fn remember_pick(code: &str, word: &str) {
+    if !learn_enabled() {
+        return;
+    }
+    let runtime = runtime();
+    with_learned_mut(|learned| {
+        learned.record_with_phrase_wubi(code, word, |phrase| runtime.input.wubi_code(phrase));
+    });
+}
+
 const RULES: LetterRules = LetterRules {
     push_fifth: true,
     auto_commit4: true,
@@ -36,7 +53,6 @@ pub struct Ime {
     composer: Composer,
     draft: Draft,
     english: bool,
-    learned: Learned,
     quotes: Quotes,
     /// Pending translation; kept when the session text is taken (see [`yiime_begin_request`]).
     requests: RequestGate,
@@ -57,20 +73,27 @@ impl Ime {
         self.composer.is_composing() || !self.draft.text().is_empty()
     }
     fn set_code(&mut self, code: String) {
-        self.composer
-            .set_code(input(), code, &OPTIONS, &self.learned);
+        let options = options();
+        with_learned(|learned| {
+            self.composer.set_code(input(), code, &options, learned);
+        });
     }
     fn take_pick(&mut self, pick: Pick) {
+        remember_pick(&pick.code, &pick.text);
         self.draft.insert(&pick.text);
         self.set_code(pick.rest);
     }
     /// Commits the whole code segment by segment (see [`Composer::flush_all`]), so nothing is
     /// lost when the session ends and punctuation typed next lands after all of it.
     fn flush_all(&mut self) {
-        let steps = self.composer.flush_all(input(), &OPTIONS, &self.learned);
+        let options = options();
+        let steps = with_learned(|learned| self.composer.flush_all(input(), &options, learned));
         for step in steps {
             match step {
-                Flushed::Pick(pick) => self.draft.insert(&pick.text),
+                Flushed::Pick(pick) => {
+                    remember_pick(&pick.code, &pick.text);
+                    self.draft.insert(&pick.text);
+                }
                 Flushed::Raw(raw) => self.draft.insert(&raw.replace('\'', "")),
             }
         }
@@ -164,10 +187,13 @@ impl Ime {
         }
         match classify_letter(ch, false, self.composer.is_composing()) {
             Some(LetterAction::Compose(letter)) => {
-                let picks =
+                let options = options();
+                let picks = with_learned(|learned| {
                     self.composer
-                        .type_letter(input(), letter, RULES, &OPTIONS, &self.learned);
+                        .type_letter(input(), letter, RULES, &options, learned)
+                });
                 for pick in picks {
+                    remember_pick(&pick.code, &pick.text);
                     self.draft.insert(&pick.text);
                 }
                 true
@@ -350,6 +376,38 @@ unsafe fn guard_ime<T>(ime: *mut Ime, fallback: T, body: impl FnOnce(&mut Ime) -
 #[unsafe(no_mangle)]
 pub extern "C" fn yiime_new() -> *mut Ime {
     guard(std::ptr::null_mut, || Box::into_raw(Box::default()))
+}
+
+/// # Safety
+/// `text` is a null pointer or a valid C string.
+unsafe fn optional_path(text: *const c_char) -> Option<PathBuf> {
+    let path = unsafe { from_c(text) };
+    if path.is_empty() {
+        None
+    } else {
+        Some(PathBuf::from(path))
+    }
+}
+
+/// Sets dictionary locations before the first load.
+///
+/// `resources_dir` is the app bundle `Contents/Resources` folder (the frost lexicon is read from
+/// `data/frost/YiIME-words.txt` inside it). `user_dir` is a writable per-user folder such as
+/// `~/Library/Application Support/YiIME` for `user_words.txt`, extra `dicts/`, and `learned.dat`.
+/// Null or empty strings fall back to discovery. Later calls are ignored after the first load.
+///
+/// # Safety
+/// Each argument is a null pointer or a valid C string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn yiime_init(resources_dir: *const c_char, user_dir: *const c_char) {
+    guard(
+        || (),
+        || {
+            set_init_paths(unsafe { optional_path(resources_dir) }, unsafe {
+                optional_path(user_dir)
+            });
+        },
+    )
 }
 
 /// Preloads dictionaries (safe from a background thread).
@@ -542,6 +600,7 @@ pub unsafe extern "C" fn yiime_string_free(text: *mut c_char) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use yiime_core::Learned;
 
     fn typed(ime: &mut Ime, text: &str) {
         for ch in text.chars() {
@@ -553,9 +612,9 @@ mod tests {
     fn segments(code: &str) -> Vec<String> {
         let mut composer = Composer::default();
         let learned = Learned::default();
-        composer.set_code(input(), code.to_owned(), &OPTIONS, &learned);
+        composer.set_code(input(), code.to_owned(), &options(), &learned);
         composer
-            .flush_all(input(), &OPTIONS, &learned)
+            .flush_all(input(), &options(), &learned)
             .into_iter()
             .map(|step| match step {
                 Flushed::Pick(pick) => pick.text,
@@ -566,14 +625,14 @@ mod tests {
 
     #[test]
     fn ending_the_session_commits_the_leftover_code() {
-        let leftover = segments("x").concat();
-        assert!(!leftover.is_empty());
-        assert_eq!(segments("zhongguox"), ["中国".to_owned(), leftover.clone()]);
+        let expected = segments("zhongguox").concat();
+        assert!(!expected.is_empty());
+        assert_ne!(expected, "中国", "leftover letters must not be dropped");
         let mut ime = Ime::default();
         typed(&mut ime, "zhongguox");
         assert_eq!(ime.code(), "zhongguox");
         // Before: only 中国 was committed and the `x` was dropped.
-        assert_eq!(ime.take_text(), format!("中国{leftover}"));
+        assert_eq!(ime.take_text(), expected);
         assert!(!ime.active());
     }
 
@@ -590,22 +649,22 @@ mod tests {
         // Letters with no candidate at all are committed as typed.
         let mut composer = Composer::default();
         let learned = Learned::default();
-        composer.set_code(input(), "vvvv".to_owned(), &OPTIONS, &learned);
-        let steps = composer.flush_all(input(), &OPTIONS, &learned);
+        composer.set_code(input(), "vvvv".to_owned(), &options(), &learned);
+        let steps = composer.flush_all(input(), &options(), &learned);
         assert!(composer.code.is_empty());
         assert!(!steps.is_empty());
     }
 
     #[test]
     fn punctuation_lands_after_the_whole_code() {
-        let leftover = segments("x").concat();
+        let expected = segments("zhongguox").concat();
         let mut ime = Ime::default();
         typed(&mut ime, "zhongguox,");
         // Before: 中国，then the `x` candidate after the comma (or lost).
-        assert_eq!(ime.draft(), format!("中国{leftover}，"));
+        assert_eq!(ime.draft(), format!("{expected}，"));
         assert!(ime.code().is_empty());
         typed(&mut ime, "zhongguox.");
-        assert_eq!(ime.take_text(), format!("中国{leftover}，中国{leftover}。"));
+        assert_eq!(ime.take_text(), format!("{expected}，{expected}。"));
     }
 
     #[test]
@@ -692,6 +751,29 @@ mod tests {
         }
     }
     #[test]
+    fn frost_lexicon_is_loaded_for_sessions() {
+        let mut ime = Ime::default();
+        typed(&mut ime, "shizong");
+        assert!(
+            ime.composer
+                .candidates
+                .iter()
+                .any(|candidate| candidate.text == "示踪"),
+            "session candidates should include frost word 示踪"
+        );
+
+        let mut ime = Ime::default();
+        typed(&mut ime, "deshihou");
+        assert!(
+            ime.composer
+                .candidates
+                .iter()
+                .any(|candidate| candidate.text == "的时候"),
+            "session candidates should include frost word 的时候"
+        );
+    }
+
+    #[test]
     fn ffi_round_trip() {
         unsafe {
             let ime = yiime_new();
@@ -739,6 +821,8 @@ mod tests {
             yiime_shift_tap(ime);
             inject_panic();
             yiime_commit_code(ime);
+            inject_panic();
+            yiime_init(std::ptr::null(), std::ptr::null());
             inject_panic();
             yiime_preload();
             inject_panic();

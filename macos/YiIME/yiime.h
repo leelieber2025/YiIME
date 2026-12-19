@@ -4,6 +4,7 @@
 
 typedef struct Ime Ime;
 Ime *yiime_new(void);
+void yiime_init(const char *resources_dir, const char *user_dir);
 void yiime_preload(void);
 void yiime_free(Ime *ime);
 bool yiime_key(Ime *ime, uint32_t ch);
