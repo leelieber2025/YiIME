@@ -87,14 +87,13 @@ impl UserWordsReloader {
         let retry = matches!(&read, Some(Err(e)) if e.kind() != std::io::ErrorKind::NotFound)
             || stamp.is_some_and(|s| s.0 == StampKind::Unreadable);
         let contents = read.and_then(Result::ok);
-        let (loaded, contents) = match (path.as_deref(), stamp, contents) {
-            (Some(path), Some(stamp), Some(contents)) if !retry => {
-                let (loaded, contents) = adopt_legacy_import(path, stamp, contents);
-                (Some(loaded), Some(contents))
-            }
-            (_, stamp, contents) => (if retry { None } else { stamp }, contents),
-        };
-        (Self { path, loaded }, contents)
+        (
+            Self {
+                path,
+                loaded: if retry { None } else { stamp },
+            },
+            contents,
+        )
     }
 
     /// New contents when the file changed since the last load (empty when it was deleted), None
@@ -126,8 +125,7 @@ impl UserWordsReloader {
                     return None;
                 }
                 let contents = std::fs::read_to_string(path).ok()?;
-                let (loaded, contents) = adopt_legacy_import(path, stamp, contents);
-                self.loaded = Some(loaded);
+                self.loaded = Some(stamp);
                 Some(contents)
             }
         }
@@ -138,25 +136,6 @@ impl UserWordsReloader {
     pub fn invalidate(&mut self) {
         self.loaded = None;
     }
-}
-
-/// Marks a pre-0.3.3 bulk import in place. The returned text is migrated even when the write
-/// fails, so this session ranks those words as imported. A successful write retakes the stamp;
-/// otherwise the stamp from before the read is kept (a raced replacement still differs, so the
-/// next check loads it).
-fn adopt_legacy_import(path: &Path, stamp: FileStamp, contents: String) -> (FileStamp, String) {
-    #[cfg(feature = "engine")]
-    {
-        if let Some(migrated) = crate::dict::migrate_legacy_imported_words(&contents) {
-            if FileStamp::of(path) == stamp && crate::write_atomically(path, migrated.as_bytes()) {
-                return (FileStamp::of(path), migrated);
-            }
-            return (stamp, migrated);
-        }
-    }
-    #[cfg(not(feature = "engine"))]
-    let _ = path;
-    (stamp, contents)
 }
 
 #[cfg(test)]
@@ -304,32 +283,17 @@ mod tests {
     }
 
     #[test]
-    fn bulk_unmarked_import_is_marked_once_on_load() {
+    fn reading_user_words_does_not_rewrite_the_file() {
         let dir = std::env::temp_dir().join(format!("yiime-legacy-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("user_words.txt");
-        let mut body = String::from("诗友 shiyou\n");
-        for index in 0..40 {
-            let mut n = index + 1;
-            let mut code = String::new();
-            while n > 0 {
-                n -= 1;
-                code.insert(0, (b'a' + (n % 26) as u8) as char);
-                n /= 26;
-            }
-            body.push_str(&format!("词{index} {code}\n"));
-        }
-        std::fs::write(&path, &body).unwrap();
+        let body = "拟好 nihao ni hao\n拟好 nihao\n";
+        std::fs::write(&path, body).unwrap();
         let (mut reloader, first) = UserWordsReloader::load(Some(path.clone()));
-        let first = first.unwrap();
-        assert!(first.contains("诗友 shiyou # imported\n"));
-        assert_eq!(std::fs::read_to_string(&path).unwrap(), first);
+        assert_eq!(first.as_deref(), Some(body));
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), body);
         assert_eq!(reloader.check(), None);
-        std::fs::write(&path, format!("{first}手写 shouxie\n")).unwrap();
-        let next = reloader.check().unwrap();
-        assert!(next.ends_with("手写 shouxie\n"));
-        assert!(!next.contains("手写 shouxie # imported"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

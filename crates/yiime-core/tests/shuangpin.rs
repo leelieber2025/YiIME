@@ -106,8 +106,21 @@ fn imported_pinyin_words_are_reachable_without_displacing_builtin_in_shuangpin()
     );
     assert!(composer.candidates.iter().any(|c| c.text == "妮好"));
 
-    // Manually added user word still ranks #1.
-    let manual = MixedInput::bundled().with_user_words("妮好 nihao ni hao\n");
+    // A 0.2.8 import line carries syllables and does not take the first place.
+    let legacy = MixedInput::bundled().with_user_words("妮好 nihao ni hao\n");
+    assert_eq!(
+        first(&legacy, Shuangpin::Xiaohe, "nihc").as_deref(),
+        Some("你好")
+    );
+    composer.set_code(
+        &legacy,
+        "nihc".into(),
+        &options(Shuangpin::Xiaohe),
+        &Learned::default(),
+    );
+    assert!(composer.candidates.iter().any(|c| c.text == "妮好"));
+    // A two-column hand-written word still ranks #1.
+    let manual = MixedInput::bundled().with_user_words("妮好 nihao\n");
     assert_eq!(
         first(&manual, Shuangpin::Xiaohe, "nihc").as_deref(),
         Some("妮好")

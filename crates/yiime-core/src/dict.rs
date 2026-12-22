@@ -820,8 +820,9 @@ impl MixedInput {
     }
 
     /// Merges user words (`word code` per line, whitespace-separated). A `#` after whitespace
-    /// starts a comment. Hand-written words rank first under their code; `# imported` words follow
-    /// exact built-in matches.
+    /// starts a comment. Hand-written words rank first under their code. `# imported` words, and
+    /// lines whose syllable columns spell the code (`拟好 nihao ni hao`), follow exact built-in
+    /// matches. The file is not rewritten.
     pub fn with_user_words(mut self, contents: &str) -> Self {
         let store = self.user.get_mut().unwrap_or_else(PoisonError::into_inner);
         parse_user_words(&mut store.explicit, contents);
@@ -1287,80 +1288,28 @@ fn user_word_matches_separators(word: &UserWord, wanted: &[usize]) -> bool {
     units == wanted.len() + 1
 }
 
-/// Unmarked `word code` lines at or above this count are a cell-dictionary import from before
-/// 0.3.3 (those files had no `# imported` marker). A shorter file stays hand-written and keeps
-/// ranking first. A hand-written list this long is marked imported on the next load as well.
-const LEGACY_UNMARKED_IMPORT_MIN: usize = 40;
-
-/// Rewrites a pre-0.3.3 bulk import so its words rank as `# imported`. `None` when the file
-/// has fewer than [`LEGACY_UNMARKED_IMPORT_MIN`] unmarked word lines (a normal hand-written
-/// list). Lines that already have a comment, including `# imported` and `# 我的`, are kept.
-pub(crate) fn migrate_legacy_imported_words(contents: &str) -> Option<String> {
-    let logical = contents.strip_prefix('\u{feff}').unwrap_or(contents);
-    let unmarked = logical
-        .lines()
-        .filter(|line| is_legacy_unmarked_word(line))
-        .count();
-    if unmarked < LEGACY_UNMARKED_IMPORT_MIN {
-        return None;
-    }
-    let mut out = String::with_capacity(contents.len() + unmarked * 12);
-    let mut rest = contents;
-    if let Some(stripped) = rest.strip_prefix('\u{feff}') {
-        out.push('\u{feff}');
-        rest = stripped;
-    }
-    while !rest.is_empty() {
-        let (line, sep_len) = split_first_line(rest);
-        if is_legacy_unmarked_word(line) {
-            out.push_str(line);
-            out.push_str(" # imported");
-        } else {
-            out.push_str(line);
-        }
-        out.push_str(&rest[line.len()..line.len() + sep_len]);
-        rest = &rest[line.len() + sep_len..];
-    }
-    Some(out)
-}
-
-fn is_legacy_unmarked_word(line: &str) -> bool {
-    let (body, comment) = crate::import::split_hash_comment(line);
-    if comment.is_some() {
+/// Whether the syllable columns of an imported line spell `code` (`ni hao` → `nihao`, `lv` → `lv`).
+/// Hand-written lines have no syllable columns.
+fn syllables_spell_code(syllables: &str, code: &str) -> bool {
+    if syllables.is_empty() {
         return false;
     }
-    let mut fields = body.split_whitespace();
-    let (Some(_text), Some(code)) = (fields.next(), fields.next()) else {
-        return false;
-    };
-    code.to_ascii_lowercase()
-        .bytes()
-        .all(|byte| byte.is_ascii_lowercase())
-}
-
-fn split_first_line(text: &str) -> (&str, usize) {
-    let bytes = text.as_bytes();
-    for (i, &byte) in bytes.iter().enumerate() {
-        if byte == b'\n' {
-            return (&text[..i], 1);
-        }
-        if byte == b'\r' {
-            let sep = if bytes.get(i + 1) == Some(&b'\n') {
-                2
-            } else {
-                1
-            };
-            return (&text[..i], sep);
+    let mut rest = code;
+    for syllable in syllables.split(' ').filter(|part| !part.is_empty()) {
+        match rest.strip_prefix(syllable) {
+            Some(next) => rest = next,
+            None => return false,
         }
     }
-    (text, 0)
+    rest.is_empty()
 }
 
 /// Parses user words (`word code` per line, whitespace-separated) into `user`; a later line for
 /// the same word and code moves it to the front. A `#` starts a comment only at the beginning of
-/// a line or after ASCII whitespace, so `C#` keeps the hash. Lines ending with `# imported`
-/// (written by [`crate::merge_user_words`]) are marked as batch-imported so they rank after exact
-/// built-in matches instead of displacing common words.
+/// a line or after ASCII whitespace, so `C#` keeps the hash. A line is batch-imported when it
+/// ends with `# imported`, or when the syllable columns (written since 0.2.8) spell the code.
+/// Those words rank after exact built-in matches. Two-column lines stay hand-written and rank
+/// first. The file is not rewritten.
 fn parse_user_words(user: &mut UserWords, contents: &str) {
     for line in contents
         .strip_prefix('\u{feff}')
@@ -1368,8 +1317,7 @@ fn parse_user_words(user: &mut UserWords, contents: &str) {
         .lines()
     {
         let (body, comment) = crate::import::split_hash_comment(line);
-        let imported =
-            comment.is_some_and(|comment| comment.trim().eq_ignore_ascii_case("imported"));
+        let marked = comment.is_some_and(|comment| comment.trim().eq_ignore_ascii_case("imported"));
         let mut fields = body.split_whitespace();
         let (Some(text), Some(code)) = (fields.next(), fields.next()) else {
             continue;
@@ -1382,6 +1330,7 @@ fn parse_user_words(user: &mut UserWords, contents: &str) {
             .filter(|field| field.bytes().all(|b| b.is_ascii_lowercase()))
             .collect::<Vec<_>>()
             .join(" ");
+        let imported = marked || syllables_spell_code(&syllables, &code);
         let slot = user.entry(code).or_default();
         slot.retain(|word| word.text.as_ref() != text);
         slot.insert(
@@ -1668,25 +1617,6 @@ mod tests {
         );
     }
 
-    fn letter_code(index: usize) -> String {
-        let mut n = index + 1;
-        let mut code = String::new();
-        while n > 0 {
-            n -= 1;
-            code.insert(0, (b'a' + (n % 26) as u8) as char);
-            n /= 26;
-        }
-        code
-    }
-
-    fn legacy_lines(count: usize) -> String {
-        let mut file = String::new();
-        for index in 0..count {
-            file.push_str(&format!("词{index} {}\n", letter_code(index)));
-        }
-        file
-    }
-
     #[test]
     fn hash_inside_a_user_word_is_kept() {
         let table = "---\n...\n";
@@ -1707,27 +1637,46 @@ mod tests {
     }
 
     #[test]
-    fn legacy_bulk_import_is_marked_and_not_pinned_first() {
-        assert!(migrate_legacy_imported_words(&legacy_lines(39)).is_none());
-        let mut file = String::from("诗友 shiyou\n手写 shouxie # 我的\n# 注释\n");
-        file.push_str(&legacy_lines(LEGACY_UNMARKED_IMPORT_MIN));
-        file.push_str("已有 yiyou # imported\r\n");
-        let migrated = migrate_legacy_imported_words(&file).unwrap();
-        assert!(migrated.contains("诗友 shiyou # imported\n"));
-        assert!(migrated.contains("手写 shouxie # 我的\n"));
-        assert!(migrated.contains("# 注释\n"));
-        assert!(migrated.contains("已有 yiyou # imported\r\n"));
-        assert!(!migrated.contains("# imported # imported"));
-        let input = MixedInput::bundled().with_user_words(&migrated);
-        let list = input.candidates_filtered("shiyou", 20, 9, false, true, true, true);
-        assert_ne!(list[0].text, "诗友");
-        assert!(list.iter().any(|candidate| candidate.text == "诗友"));
-        let crlf = (0..LEGACY_UNMARKED_IMPORT_MIN)
-            .map(|index| format!("词{index} {}\r\n", letter_code(index)))
-            .collect::<String>();
-        let migrated = migrate_legacy_imported_words(&format!("\u{feff}{crlf}")).unwrap();
-        assert!(migrated.starts_with('\u{feff}'));
-        assert!(migrated.contains(&format!("词0 {} # imported\r\n", letter_code(0))));
+    fn syllable_column_is_imported_and_two_columns_stay_first() {
+        let input = MixedInput::bundled();
+        let mut handwritten = String::new();
+        for index in 0..40 {
+            let mut n = index + 1;
+            let mut code = String::new();
+            while n > 0 {
+                n -= 1;
+                code.insert(0, (b'a' + (n % 26) as u8) as char);
+                n /= 26;
+            }
+            handwritten.push_str(&format!("词{index} {code}\n"));
+        }
+        handwritten.push_str("拟好 nihao\n");
+        input.set_user_words(&handwritten);
+        let nihao = input.candidates_filtered("nihao", 20, 9, false, true, true, true);
+        assert_eq!(nihao[0].text, "拟好");
+        assert!(nihao[0].user);
+
+        input.set_user_words("拟好 nihao ni hao\n拟律 lv lv\n");
+        let nihao = input.candidates_filtered("nihao", 20, 9, false, true, true, true);
+        assert_ne!(nihao[0].text, "拟好");
+        let imported = nihao
+            .iter()
+            .find(|candidate| candidate.text == "拟好")
+            .unwrap();
+        assert!(!imported.user);
+        let lv = input.candidates_filtered("lv", 20, 9, false, true, true, true);
+        assert_ne!(lv[0].text, "拟律");
+        let single = lv
+            .iter()
+            .find(|candidate| candidate.text == "拟律")
+            .unwrap();
+        assert!(!single.user);
+
+        // Syllables that do not spell the code stay hand-written.
+        input.set_user_words("拟好 nihao ni haoo\n");
+        let nihao = input.candidates_filtered("nihao", 9, 9, false, true, true, true);
+        assert_eq!(nihao[0].text, "拟好");
+        assert!(nihao[0].user);
     }
 
     #[test]
