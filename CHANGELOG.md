@@ -6,9 +6,33 @@
 
 ## [Unreleased]
 
+## [0.3.3] - 2026-12-21
+
+**升级后请重启电脑。**
+
+### 新增
+
+- Windows 翻译客户端支持读取系统代理设置（`Internet Settings` 中的 `ProxyEnable` / `ProxyServer` / `ProxyOverride`），环境变量未设置时自动遵循系统代理，无需重启即可生效。
+- Windows 普通五笔（文档内直接组字）补齐自学习（DPAPI 加密）、方向键移动候选高亮以及 `Ctrl+Backspace` 删音节。
+
+### 变更
+
+- 批量导入词库（搜狗 `.scel` / 文本导出）与手动写入 `user_words.txt` 的用户词分开排序：手动词条仍置顶第一，批量导入词条排在内置前 3 条精确匹配之后，不再顶掉「你好」等常用词。
+- 双拼模式下过滤与双拼声韵冲突的两字母符号/日期编码（如小鹤 `vs`、`sj`、`rq`、`va`..`vf`），保留 `vrq`、`vsj`、`vxl`、`vfh` 等不冲突编码。
+- 优化万能键 `zzzz` 查询，改用有界小顶堆直接扫描平铺词表，消除全表分配与排序开销。
+- 同步更新 `README.md`、`README.en.md` 与 `SECURITY.md`，与默认翻译模式、macOS 行为、批量导入排序及代理规则保持一致。
+
 ### 修复
 
 - macOS 输入法打包并加载白霜大词库 `YiIME-words.txt`（含「示踪」「的时候」等词），并从 `~/Library/Application Support/YiIME` 读取用户词库、`dicts/` 扩展词库与自学习记录，与 Windows / 命令行候选质量对齐。缺省用户文件或目录时回退到内置词库，不会因此无法输入。
+- 日期、时间动态候选（`rq`、`sj` 等）不再参与自学习，避免旧日期/旧时间被学进词库并持续排第一。
+- 文档内组字快速打字且候选框尚未跟上编码时，按空格重新查词上屏，不再误上屏原始字母。
+- 方向键移动候选高亮后，按标点或 `[` `]` 以词定字正确上屏当前高亮项，不再落回第一候选。
+- 标点、英文切换、取消/提交及以词定字时正确调用 `break_phrase()`，修复跨标点误学短语。
+- 繁体模式下学到的词统一按简体记录并在简体模式下过滤纯繁体学习词，修复繁体词混进简体。
+- 修复刚选过尚未写盘的学习记录执行删除时被 `save()` 重新加回的问题。
+- 搜狗 `.scel` 词库导入支持 `0x45` 头部变体，并兼容尾部 `DELTBL` 与零填充数据。
+- 所有翻译引擎统一遵循 `NO_PROXY` / 回环地址绕过代理，修复开发机设置代理环境变量时 2 个本地翻译测试失败的问题。
 
 ## [0.3.2] - 2026-12-08
 
@@ -443,7 +467,8 @@ Linux：
 
 - 命令行工具 `yiime`（`query` 查候选、`translate` 测试翻译），提供 tar.gz 与 .deb。
 
-[Unreleased]: https://github.com/leelieber2025/YiIME/compare/v0.3.2...HEAD
+[Unreleased]: https://github.com/leelieber2025/YiIME/compare/v0.3.3...HEAD
+[0.3.3]: https://github.com/leelieber2025/YiIME/compare/v0.3.2...v0.3.3
 [0.3.2]: https://github.com/leelieber2025/YiIME/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/leelieber2025/YiIME/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/leelieber2025/YiIME/compare/v0.2.8...v0.3.0
