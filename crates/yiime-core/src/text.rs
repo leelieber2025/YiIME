@@ -60,6 +60,42 @@ pub fn to_traditional(text: &str) -> String {
     out
 }
 
+/// Whether `text` contains a character that is strictly a Traditional form (appears as a
+/// converted target in OpenCC `STCharacters.txt` with `from != to`, and is not itself a
+/// Simplified source character). Used to prevent Traditional words learned in Traditional mode
+/// from leaking into Simplified candidate lists.
+#[cfg(feature = "engine")]
+pub fn has_traditional_only_char(text: &str) -> bool {
+    use std::collections::HashSet;
+    static TRAD_ONLY: std::sync::OnceLock<HashSet<char>> = std::sync::OnceLock::new();
+    let trad_only = TRAD_ONLY.get_or_init(|| {
+        let mut sources = HashSet::new();
+        let mut targets = HashSet::new();
+        for line in include_str!("../../../data/opencc/STCharacters.txt").lines() {
+            if line.starts_with('#') {
+                continue;
+            }
+            let Some((from, to)) = line.split_once('\t') else {
+                continue;
+            };
+            let Some(src) = from.chars().next() else {
+                continue;
+            };
+            sources.insert(src);
+            for dst_str in to.split(' ') {
+                if let Some(dst) = dst_str.chars().next() {
+                    if dst != src {
+                        targets.insert(dst);
+                    }
+                }
+            }
+        }
+        targets.retain(|ch| !sources.contains(ch));
+        targets
+    });
+    text.chars().any(|ch| trad_only.contains(&ch))
+}
+
 /// Full-width punctuation in Chinese mode; `.`, `:` and `,` after a digit stay half-width (`3.5`,
 /// `10:30`, `1,000`). Quotes are handled by [`Quotes`].
 pub fn full_width(ch: char, after_digit: bool) -> Option<&'static str> {

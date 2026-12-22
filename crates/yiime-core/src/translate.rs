@@ -114,8 +114,8 @@ const DEEPL_FREE_URL: &str = "https://api-free.deepl.com/v2/translate";
 const DEEPL_PRO_URL: &str = "https://api.deepl.com/v2/translate";
 const GOOGLE_CLOUD_URL: &str = "https://translation.googleapis.com/language/translate/v2";
 
-/// Shared HTTP clients (with and without proxy) so connections are reused and DNS/TCP/TLS happen
-/// once.
+/// Shared HTTP clients (with and without env proxy) so connections are reused and DNS/TCP/TLS
+/// happen once.
 fn agent(bypass_proxy: bool) -> &'static ureq::Agent {
     static AGENTS: OnceLock<[ureq::Agent; 2]> = OnceLock::new();
     let agents = AGENTS.get_or_init(|| {
@@ -130,6 +130,263 @@ fn agent(bypass_proxy: bool) -> &'static ureq::Agent {
         [build(true), build(false)]
     });
     &agents[bypass_proxy as usize]
+}
+
+fn has_env_proxy() -> bool {
+    [
+        "HTTPS_PROXY",
+        "https_proxy",
+        "HTTP_PROXY",
+        "http_proxy",
+        "ALL_PROXY",
+        "all_proxy",
+    ]
+    .into_iter()
+    .any(|name| env::var(name).is_ok_and(|val| !val.trim().is_empty()))
+}
+
+/// Parses Windows `Internet Settings\ProxyServer` (`host:port` or `http=...;https=...;socks=...`)
+/// into a proxy URL for `ureq::Proxy::new`.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn parse_windows_proxy(server: &str, scheme: &str) -> Option<String> {
+    let server = server.trim();
+    if server.is_empty() {
+        return None;
+    }
+    let chosen = if server.contains('=') {
+        let mut by_scheme: Vec<(&str, &str)> = Vec::new();
+        for entry in server.split(';') {
+            if let Some((k, v)) = entry.trim().split_once('=') {
+                let k = k.trim();
+                let v = v.trim();
+                if !k.is_empty() && !v.is_empty() {
+                    by_scheme.push((k, v));
+                }
+            }
+        }
+        let find = |want: &str| {
+            by_scheme
+                .iter()
+                .find(|(k, _)| k.eq_ignore_ascii_case(want))
+                .map(|(_, v)| *v)
+        };
+        if let Some(v) = find(scheme) {
+            (scheme, v)
+        } else if let Some(v) = find("https").or_else(|| find("http")) {
+            ("http", v)
+        } else if let Some(v) = find("socks") {
+            ("socks5", v)
+        } else {
+            return None;
+        }
+    } else {
+        ("http", server)
+    };
+    let (default_proto, addr) = chosen;
+    if addr.contains("://") {
+        Some(addr.to_owned())
+    } else if default_proto.eq_ignore_ascii_case("socks5")
+        || default_proto.eq_ignore_ascii_case("socks")
+    {
+        Some(format!("socks5://{addr}"))
+    } else {
+        Some(format!("http://{addr}"))
+    }
+}
+
+/// Simple `*` glob match (ASCII case-insensitive), used for Windows `ProxyOverride`.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn wildcard_match(pattern: &str, text: &str) -> bool {
+    let p: Vec<u8> = pattern.bytes().map(|b| b.to_ascii_lowercase()).collect();
+    let t: Vec<u8> = text.bytes().map(|b| b.to_ascii_lowercase()).collect();
+    let (mut pi, mut ti) = (0usize, 0usize);
+    let (mut star, mut match_ti) = (None, 0usize);
+    while ti < t.len() {
+        if pi < p.len() && p[pi] == t[ti] {
+            pi += 1;
+            ti += 1;
+        } else if pi < p.len() && p[pi] == b'*' {
+            star = Some(pi);
+            pi += 1;
+            match_ti = ti;
+        } else if let Some(s) = star {
+            pi = s + 1;
+            match_ti += 1;
+            ti = match_ti;
+        } else {
+            return false;
+        }
+    }
+    while pi < p.len() && p[pi] == b'*' {
+        pi += 1;
+    }
+    pi == p.len()
+}
+
+/// Whether `host` matches Windows `Internet Settings\ProxyOverride` (`localhost;127.*;<local>`).
+#[cfg_attr(not(windows), allow(dead_code))]
+fn matches_windows_bypass(host: &str, bypass: &str) -> bool {
+    let host = host.trim_start_matches('[').trim_end_matches(']');
+    bypass.split(';').any(|raw| {
+        let entry = raw.trim();
+        if entry.is_empty() {
+            return false;
+        }
+        if entry.eq_ignore_ascii_case("<local>") {
+            return !host.contains('.');
+        }
+        let pattern = entry
+            .split_once("://")
+            .map_or(entry, |(_, rest)| rest)
+            .split(':')
+            .next()
+            .unwrap_or(entry);
+        wildcard_match(pattern, host)
+    })
+}
+
+#[cfg(windows)]
+fn read_windows_system_proxy() -> Option<(String, String)> {
+    use std::ffi::c_void;
+    const HKEY_CURRENT_USER: isize = 0x8000_0001u32 as isize;
+    const KEY_READ: u32 = 0x20019;
+    const REG_SZ: u32 = 1;
+    const REG_EXPAND_SZ: u32 = 2;
+    const REG_DWORD: u32 = 4;
+    #[link(name = "advapi32")]
+    unsafe extern "system" {
+        fn RegOpenKeyExW(
+            hkey: isize,
+            sub_key: *const u16,
+            options: u32,
+            sam: u32,
+            result: *mut isize,
+        ) -> i32;
+        fn RegQueryValueExW(
+            hkey: isize,
+            value_name: *const u16,
+            reserved: *const u32,
+            kind: *mut u32,
+            data: *mut u8,
+            data_len: *mut u32,
+        ) -> i32;
+        fn RegCloseKey(hkey: isize) -> i32;
+    }
+    fn wide(s: &str) -> Vec<u16> {
+        s.encode_utf16().chain(std::iter::once(0)).collect()
+    }
+    fn query_dword(hkey: isize, name: &str) -> Option<u32> {
+        let name = wide(name);
+        let mut kind = 0u32;
+        let mut val = 0u32;
+        let mut len = 4u32;
+        let rc = unsafe {
+            RegQueryValueExW(
+                hkey,
+                name.as_ptr(),
+                std::ptr::null(),
+                &mut kind,
+                &mut val as *mut u32 as *mut u8,
+                &mut len,
+            )
+        };
+        (rc == 0 && kind == REG_DWORD).then_some(val)
+    }
+    fn query_string(hkey: isize, name: &str) -> Option<String> {
+        let name = wide(name);
+        let mut kind = 0u32;
+        let mut len = 0u32;
+        let rc = unsafe {
+            RegQueryValueExW(
+                hkey,
+                name.as_ptr(),
+                std::ptr::null(),
+                &mut kind,
+                std::ptr::null_mut(),
+                &mut len,
+            )
+        };
+        if rc != 0 || (kind != REG_SZ && kind != REG_EXPAND_SZ) || len < 2 {
+            return None;
+        }
+        let mut buf = vec![0u16; (len as usize).div_ceil(2)];
+        let rc = unsafe {
+            RegQueryValueExW(
+                hkey,
+                name.as_ptr(),
+                std::ptr::null(),
+                &mut kind,
+                buf.as_mut_ptr() as *mut u8,
+                &mut len,
+            )
+        };
+        if rc != 0 {
+            return None;
+        }
+        let end = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
+        Some(String::from_utf16_lossy(&buf[..end]))
+    }
+    let _ = std::ptr::null::<c_void>();
+    let subkey = wide("Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings");
+    let mut hkey = 0isize;
+    if unsafe { RegOpenKeyExW(HKEY_CURRENT_USER, subkey.as_ptr(), 0, KEY_READ, &mut hkey) } != 0 {
+        return None;
+    }
+    let enabled = query_dword(hkey, "ProxyEnable").unwrap_or(0) != 0;
+    let result = if enabled {
+        query_string(hkey, "ProxyServer")
+            .filter(|s| !s.trim().is_empty())
+            .map(|server| {
+                let bypass = query_string(hkey, "ProxyOverride").unwrap_or_default();
+                (server, bypass)
+            })
+    } else {
+        None
+    };
+    unsafe { RegCloseKey(hkey) };
+    result
+}
+
+/// Returns an HTTP client for `endpoint`, honouring `NO_PROXY`/loopback bypass, environment proxy
+/// variables, and (on Windows) the system proxy settings in the registry.
+fn agent_for(endpoint: &str) -> ureq::Agent {
+    if bypass_proxy(endpoint) {
+        return agent(true).clone();
+    }
+    if has_env_proxy() {
+        return agent(false).clone();
+    }
+    #[cfg(windows)]
+    {
+        if let Some((server, bypass)) = read_windows_system_proxy() {
+            let parsed = url::Url::parse(endpoint).ok();
+            let host = parsed.as_ref().and_then(|u| u.host_str()).unwrap_or("");
+            if !host.is_empty() && matches_windows_bypass(host, &bypass) {
+                return agent(true).clone();
+            }
+            let scheme = parsed.as_ref().map_or("https", url::Url::scheme);
+            if let Some(proxy_url) = parse_windows_proxy(&server, scheme) {
+                static WIN_AGENT: Mutex<Option<(String, ureq::Agent)>> = Mutex::new(None);
+                let mut guard = WIN_AGENT.lock().unwrap_or_else(|p| p.into_inner());
+                if let Some((cached_url, cached_agent)) = guard.as_ref() {
+                    if cached_url == &proxy_url {
+                        return cached_agent.clone();
+                    }
+                }
+                if let Ok(proxy) = ureq::Proxy::new(&proxy_url) {
+                    let built = ureq::AgentBuilder::new()
+                        .proxy(proxy)
+                        .timeout_connect(Duration::from_secs(5))
+                        .max_idle_connections_per_host(2)
+                        .redirects(0)
+                        .build();
+                    *guard = Some((proxy_url, built.clone()));
+                    return built;
+                }
+            }
+        }
+    }
+    agent(false).clone()
 }
 
 /// Windows reports `ERROR_SEM_TIMEOUT` as "semaphore timeout period", which does not contain
@@ -743,7 +1000,7 @@ fn google_free(
             newline |= piece.contains('\n');
             continue;
         }
-        let response = agent(false)
+        let response = agent_for(url)
             .get(url)
             .timeout(GOOGLE_FREE_TIMEOUT)
             .query("client", "gtx")
@@ -805,7 +1062,7 @@ fn azure(
     if key.is_empty() {
         return Err(Fail::new("config", "缺少 Azure 翻译的密钥"));
     }
-    let mut request = agent(false)
+    let mut request = agent_for(AZURE_URL)
         .post(AZURE_URL)
         .timeout(AZURE_TIMEOUT)
         .query("api-version", "3.0")
@@ -850,8 +1107,9 @@ fn deepl(
     if key.is_empty() {
         return Err(Fail::new("config", "缺少 DeepL 的 API 密钥"));
     }
-    let response = agent(false)
-        .post(deepl_url(key))
+    let url = deepl_url(key);
+    let response = agent_for(url)
+        .post(url)
         .timeout(DEEPL_TIMEOUT)
         .set("Authorization", &format!("DeepL-Auth-Key {key}"))
         .send_json(json!({
@@ -885,7 +1143,7 @@ fn google_cloud(
     if key.is_empty() {
         return Err(Fail::new("config", "缺少 Google Cloud 翻译的 API 密钥"));
     }
-    let response = agent(false)
+    let response = agent_for(url)
         .post(url)
         .timeout(GOOGLE_CLOUD_TIMEOUT)
         .set("X-goog-api-key", key)
@@ -1008,7 +1266,7 @@ fn llm(
         full["reasoning_effort"] = json!("none");
         minimal["reasoning_effort"] = json!("none");
     }
-    let agent = agent(bypass_proxy(endpoint));
+    let agent = agent_for(endpoint);
     let post = |body: &Value| {
         let mut attempt = 0;
         loop {
@@ -1195,11 +1453,12 @@ fn prewarm_targets(settings: &ApiSettings) -> Vec<(String, bool)> {
 fn prewarm_urls(targets: &[(String, bool)]) {
     for (url, bypass) in targets {
         // A connection returns to the pool only after its response (4xx included) is read.
-        let _ = match agent(*bypass)
-            .head(url)
-            .timeout(Duration::from_secs(5))
-            .call()
-        {
+        let client = if *bypass {
+            agent(true).clone()
+        } else {
+            agent_for(url)
+        };
+        let _ = match client.head(url).timeout(Duration::from_secs(5)).call() {
             Ok(response) | Err(ureq::Error::Status(_, response)) => response.into_string(),
             Err(_) => continue,
         };
@@ -1817,6 +2076,34 @@ mod tests {
         let json = serde_json::json!([{"translations": [{"text": " Hello ", "to": "en"}]}]);
         assert_eq!(super::parse_azure(&json).unwrap(), "Hello");
         assert!(super::parse_azure(&serde_json::json!([])).is_err());
+    }
+
+    #[test]
+    fn windows_system_proxy_parsing_and_bypass() {
+        assert_eq!(
+            parse_windows_proxy("127.0.0.1:7890", "https").as_deref(),
+            Some("http://127.0.0.1:7890")
+        );
+        assert_eq!(
+            parse_windows_proxy(
+                "http=127.0.0.1:7890;https=127.0.0.1:7891;socks=127.0.0.1:7892",
+                "https"
+            )
+            .as_deref(),
+            Some("http://127.0.0.1:7891")
+        );
+        assert_eq!(
+            parse_windows_proxy("socks=127.0.0.1:1080", "https").as_deref(),
+            Some("socks5://127.0.0.1:1080")
+        );
+        assert_eq!(parse_windows_proxy("   ", "https"), None);
+
+        let bypass = "localhost;127.*;*.corp.local;<local>";
+        assert!(matches_windows_bypass("localhost", bypass));
+        assert!(matches_windows_bypass("127.0.0.1", bypass));
+        assert!(matches_windows_bypass("api.corp.local", bypass));
+        assert!(matches_windows_bypass("intranet", bypass));
+        assert!(!matches_windows_bypass("translate.googleapis.com", bypass));
     }
 
     #[test]

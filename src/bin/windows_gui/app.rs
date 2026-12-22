@@ -775,10 +775,12 @@ fn user_words_path() -> Option<PathBuf> {
 fn remember_pick(state: &State, code: &str, word: &str) {
     if !SELF_TEST.load(Ordering::Relaxed) && option(Flag::Learn) && !state.private_field.get() {
         let input = state.input.borrow();
+        let comp = state.composition.borrow();
+        let learned_word = comp.learn_text(word);
         state
             .learned
             .borrow_mut()
-            .record_with_phrase_wubi(code, word, |phrase| input.wubi_code(phrase));
+            .record_with_phrase_wubi(code, learned_word, |phrase| input.wubi_code(phrase));
     }
 }
 fn hint(state: &State) -> &'static str {
@@ -794,6 +796,7 @@ fn hint(state: &State) -> &'static str {
 /// as letters (as in Microsoft Pinyin, Sogou and Rime); returning to Chinese in plain mode
 /// hands the draft to the application.
 unsafe fn toggle_inline_english(hwnd: HWND, state: &State) {
+    state.learned.borrow_mut().break_phrase();
     let english = !state.english.get();
     if english {
         let code = state.composition.borrow().code.clone();
@@ -816,6 +819,7 @@ unsafe fn toggle_inline_english(hwnd: HWND, state: &State) {
 /// Shift tap in a TSF box with an empty draft: like a Shift tap in the application, commit any
 /// unpicked code letters as-is, switch the application to English, and close the box right away.
 unsafe fn switch_to_english(hwnd: HWND, state: &State) {
+    state.learned.borrow_mut().break_phrase();
     let receiver = state.tsf_receiver.get();
     let code = state.composition.borrow().code.clone();
     if let Some(letters) = yiime_core::literal_code(&code) {

@@ -346,6 +346,9 @@ impl Learned {
         let mut promoted: Vec<(f64, &str)> = words
             .iter()
             .filter_map(|(word, stat)| {
+                if crate::special::is_datetime_candidate(code, word) {
+                    return None;
+                }
                 let s = stat.score_at(now);
                 (s >= PROMOTE_SCORE).then_some((s, word.as_str()))
             })
@@ -355,7 +358,11 @@ impl Learned {
     }
 
     pub fn record_at(&mut self, code: &str, word: &str, now: u64) -> bool {
-        if code.is_empty() || code.contains(['\t', '\n']) || word.contains(['\t', '\n']) {
+        if code.is_empty()
+            || code.contains(['\t', '\n'])
+            || word.contains(['\t', '\n'])
+            || crate::special::is_datetime_candidate(code, word)
+        {
             return false;
         }
         self.forgotten.remove(&(code.to_owned(), word.to_owned()));
@@ -392,6 +399,8 @@ impl Learned {
             self.stats.remove(code);
         }
         self.forgotten.insert((code.to_owned(), word.to_owned()));
+        self.pending_records
+            .retain(|(c, w, _)| !(c == code && w == word));
         self.dirty = true;
         if self.save() {
             ForgetResult::Persisted
@@ -498,7 +507,9 @@ impl Learned {
                 }
             }
             for (code, word, now) in &self.pending_records {
-                recovered.bump(code, word, *now);
+                if !self.forgotten.contains(&(code.clone(), word.clone())) {
+                    recovered.bump(code, word, *now);
+                }
             }
             self.stats = std::mem::take(&mut recovered.stats);
             self.count = recovered.count;
@@ -548,6 +559,9 @@ impl Learned {
             return;
         };
         let confident = |text: &str| {
+            if crate::special::is_datetime_candidate(code, text) {
+                return None;
+            }
             words
                 .get(text)
                 .map(|stat| stat.score_at(now))
@@ -877,5 +891,39 @@ mod tests {
             learned.promoted_words_at("fikh", NOW + 21),
             vec!["示踪".to_owned()]
         );
+    }
+
+    #[test]
+    fn datetime_candidates_are_not_learned_or_promoted() {
+        let mut learned = Learned::default();
+        assert!(!learned.record_at("rq", "2026-12-08", NOW));
+        assert!(!learned.record_at("rq", "2026年12月8日", NOW));
+        assert!(!learned.record_at("sj", "10:05", NOW));
+        assert!(!learned.record_at("vsj", "2026-12-08 10:05", NOW));
+        assert!(learned.is_empty());
+        // Regular Chinese words under rq/sj are still learned normally.
+        assert!(learned.record_at("rq", "日期", NOW));
+        assert!(learned.record_at("rq", "日期", NOW + 1));
+        assert_eq!(learned.promoted_words_at("rq", NOW + 1), vec!["日期"]);
+    }
+
+    #[test]
+    fn forget_unflushed_pick_stays_deleted_after_save() {
+        let dir = temp_dir("forget-unflushed");
+        let path = dir.join(LEARNED_FILE);
+        let mut learned = Learned::load(Some(path.clone()), Box::new(Xor));
+        // First pick saves immediately (last_save was None).
+        assert!(learned.record_at("aaaa", "甲", NOW));
+        // Second pick is within SAVE_INTERVAL so it stays in pending_records (unflushed).
+        assert!(learned.record_at("aaaa", "乙", NOW + 1));
+        assert!(learned.record_at("aaaa", "乙", NOW + 2));
+        // Immediately forgetting the unflushed pick must delete it both in memory and on disk.
+        assert_eq!(learned.forget("aaaa", "乙"), ForgetResult::Persisted);
+        assert_eq!(learned.score_at("aaaa", "乙", NOW + 2), 0.0);
+        drop(learned);
+        let reloaded = Learned::load(Some(path), Box::new(Xor));
+        assert_eq!(reloaded.score_at("aaaa", "乙", NOW + 2), 0.0);
+        assert!(reloaded.score_at("aaaa", "甲", NOW + 2) > 0.9);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

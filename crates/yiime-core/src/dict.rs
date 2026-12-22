@@ -1,6 +1,6 @@
 use crate::table::{RawTable, Side, Table, encode, merge_extra, parse_dictionary};
 pub(crate) use crate::table::{folded_initials, normalize_frequency_pinyin};
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, BinaryHeap, HashMap, HashSet};
 use std::sync::{Arc, OnceLock, PoisonError, RwLock, RwLockReadGuard};
 
 /// One user word under a code; `syllables` is space-separated pinyin when known (from import).
@@ -8,6 +8,9 @@ use std::sync::{Arc, OnceLock, PoisonError, RwLock, RwLockReadGuard};
 struct UserWord {
     text: Arc<str>,
     syllables: String,
+    /// Batch-imported from an external dictionary (ranked after exact built-in matches, unlike
+    /// manually added user words which are pinned first).
+    imported: bool,
 }
 
 /// User words by code, most recent first.
@@ -610,16 +613,30 @@ impl MixedInput {
         let mut slot: Vec<(Arc<str>, u64)> = explicit
             .into_iter()
             .flatten()
+            .filter(|word| !word.imported)
             .map(|word| (word.text.clone(), u64::MAX))
             .collect();
         slot.extend(
             self.table
                 .get(Side::Wubi, code)
                 .filter(|entry| {
-                    explicit.is_none_or(|words| !words.iter().any(|word| &*word.text == entry.text))
+                    explicit.is_none_or(|words| {
+                        !words
+                            .iter()
+                            .any(|word| !word.imported && &*word.text == entry.text)
+                    })
                 })
                 .map(|entry| (Arc::from(entry.text), entry.weight)),
         );
+        if let Some(words) = explicit {
+            if !self.is_pinyin_code(code) {
+                for word in words.iter().filter(|w| w.imported) {
+                    if !slot.iter().any(|(existing, _)| existing == &word.text) {
+                        slot.push((word.text.clone(), 1));
+                    }
+                }
+            }
+        }
         if let Some(derived) = store.derived_wubi.get(code) {
             for text in derived {
                 if !slot.iter().any(|(existing, _)| existing == text) {
@@ -686,21 +703,120 @@ impl MixedInput {
     }
 
     /// Wildcard `z` matches any letter; only Wubi codes of the same length, sorted by frequency.
+    /// Uses a bounded top-K heap directly over the flat table to avoid allocating across all keys
+    /// (crucial for `zzzz`, which matches every 4-letter Wubi code).
     fn wildcard(&self, code: &str, limit: usize) -> Vec<Arc<str>> {
+        if limit == 0 {
+            return Vec::new();
+        }
+        #[derive(Eq, PartialEq)]
+        struct TopEntry<'a> {
+            weight: u64,
+            text: &'a str,
+        }
+        impl Ord for TopEntry<'_> {
+            fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+                // Max-heap pops the worst item (smallest weight, or lexicographically largest text).
+                other
+                    .weight
+                    .cmp(&self.weight)
+                    .then_with(|| self.text.cmp(other.text))
+            }
+        }
+        impl PartialOrd for TopEntry<'_> {
+            fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+                Some(self.cmp(other))
+            }
+        }
         let prefix: String = code.chars().take_while(|ch| *ch != 'z').collect();
-        let mut found = self.wubi_with_prefix(&prefix, |key| {
-            key.len() == code.len()
+        let code_bytes = code.as_bytes();
+        let matches_code = |key: &str| {
+            key.len() == code_bytes.len()
                 && key
                     .bytes()
-                    .zip(code.bytes())
+                    .zip(code_bytes.iter().copied())
                     .all(|(have, want)| want == b'z' || have == want)
-        });
-        found.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
-        found
-            .into_iter()
-            .take(limit)
-            .map(|(text, _)| text)
-            .collect()
+        };
+        fn push_top<'a>(
+            heap: &mut BinaryHeap<TopEntry<'a>>,
+            limit: usize,
+            weight: u64,
+            text: &'a str,
+        ) {
+            if heap.len() >= limit {
+                if let Some(worst) = heap.peek() {
+                    if weight < worst.weight || (weight == worst.weight && text >= worst.text) {
+                        return;
+                    }
+                }
+            }
+            heap.push(TopEntry { weight, text });
+            if heap.len() > limit {
+                heap.pop();
+            }
+        }
+        let mut heap: BinaryHeap<TopEntry<'_>> = BinaryHeap::with_capacity(limit + 1);
+        let store = self.user_words();
+        let has_explicit = !store.explicit.is_empty();
+        let table = &self.table;
+        for i in table.lower_bound(Side::Wubi, &prefix)..table.key_count(Side::Wubi) {
+            let key = table.key(Side::Wubi, i);
+            if !key.starts_with(&prefix) {
+                break;
+            }
+            if !matches_code(key) {
+                continue;
+            }
+            let explicit = has_explicit.then(|| store.explicit.get(key)).flatten();
+            for entry in table.get(Side::Wubi, key) {
+                if explicit.is_some_and(|words| {
+                    words
+                        .iter()
+                        .any(|w| !w.imported && w.text.as_ref() == entry.text)
+                }) {
+                    continue;
+                }
+                push_top(&mut heap, limit, entry.weight, entry.text);
+            }
+        }
+        if has_explicit {
+            for (key, words) in store
+                .explicit
+                .range::<str, _>((
+                    std::ops::Bound::Included(prefix.as_str()),
+                    std::ops::Bound::Unbounded,
+                ))
+                .take_while(|(key, _)| key.starts_with(&prefix))
+            {
+                if !matches_code(key) {
+                    continue;
+                }
+                for word in words {
+                    let weight = if word.imported { 1 } else { u64::MAX };
+                    push_top(&mut heap, limit, weight, word.text.as_ref());
+                }
+            }
+        }
+        if !store.derived_wubi.is_empty() {
+            for (key, words) in store
+                .derived_wubi
+                .range::<str, _>((
+                    std::ops::Bound::Included(prefix.as_str()),
+                    std::ops::Bound::Unbounded,
+                ))
+                .take_while(|(key, _)| key.starts_with(&prefix))
+            {
+                if !matches_code(key) {
+                    continue;
+                }
+                for text in words {
+                    push_top(&mut heap, limit, 1, text.as_ref());
+                }
+            }
+        }
+        let mut found: Vec<TopEntry<'_>> = heap.into_vec();
+        found.sort_by(|a, b| b.weight.cmp(&a.weight).then_with(|| a.text.cmp(b.text)));
+        found.into_iter().map(|e| Arc::from(e.text)).collect()
     }
 
     /// Merges user words (`word code` per line, whitespace-separated, `#` starts a comment), ranked
@@ -925,17 +1041,23 @@ impl MixedInput {
         } else {
             Vec::new()
         };
-        // User words (typed in or imported) come first under their exact code in every order:
-        // Wubi first or pinyin first, they never rank behind built-in words.
-        let user: Vec<Arc<str>> = self
-            .user_words()
-            .explicit
-            .get(&code)
-            .into_iter()
-            .flatten()
-            .filter(|word| wanted.is_empty() || user_word_matches_separators(word, &wanted))
-            .map(|word| word.text.clone())
-            .collect();
+        // Manually added user words come first under their exact code in every order;
+        // batch-imported words (`# imported`) follow exact built-in matches so importing a cell
+        // dictionary does not displace common words like 你好.
+        let mut user: Vec<Arc<str>> = Vec::new();
+        let mut imported_user: Vec<Arc<str>> = Vec::new();
+        if let Some(words) = self.user_words().explicit.get(&code) {
+            for word in words {
+                if !wanted.is_empty() && !user_word_matches_separators(word, &wanted) {
+                    continue;
+                }
+                if word.imported {
+                    imported_user.push(word.text.clone());
+                } else {
+                    user.push(word.text.clone());
+                }
+            }
+        }
         let user_source = if self.is_pinyin_code(py) {
             Source::Pinyin
         } else {
@@ -956,6 +1078,7 @@ impl MixedInput {
                         })
                         .map(|(text, _, _)| text.clone()),
                 )
+                .chain(imported_user.iter().cloned())
                 .filter(|text| (!common_only || is_common_text(text)) && seen.insert(text.clone()))
                 .map(|text| Candidate {
                     user: user_set.contains(text.as_ref()),
@@ -1000,7 +1123,10 @@ impl MixedInput {
                 wubi.extend(words.code(&code).map(|line| Arc::from(line.text)));
             }
         }
-        let exact = !user.is_empty() || !wubi.is_empty() || !homophones.is_empty();
+        let exact = !user.is_empty()
+            || !imported_user.is_empty()
+            || !wubi.is_empty()
+            || !homophones.is_empty();
         // Only when the code is neither a Wubi code nor a pinyin word.
         let multi_syllable = !wanted.is_empty()
             || self
@@ -1045,11 +1171,27 @@ impl MixedInput {
         let pinyin: Vec<_> = homophones.into_iter().map(|(text, _, _)| text).collect();
         push(user, user_source, true);
         if pinyin_first {
-            push(pinyin, Source::Pinyin, true);
+            if !imported_user.is_empty() && user_source == Source::Pinyin {
+                let head = pinyin.len().min(3);
+                push(pinyin[..head].to_vec(), Source::Pinyin, true);
+                push(imported_user, Source::Pinyin, true);
+                push(pinyin[head..].to_vec(), Source::Pinyin, true);
+                push(wubi, Source::Wubi, true);
+            } else {
+                push(pinyin, Source::Pinyin, true);
+                push(wubi, Source::Wubi, true);
+                push(imported_user, user_source, true);
+            }
+        } else if !imported_user.is_empty() && user_source == Source::Pinyin {
             push(wubi, Source::Wubi, true);
+            let head = pinyin.len().min(3);
+            push(pinyin[..head].to_vec(), Source::Pinyin, true);
+            push(imported_user, Source::Pinyin, true);
+            push(pinyin[head..].to_vec(), Source::Pinyin, true);
         } else {
             push(wubi, Source::Wubi, true);
             push(pinyin, Source::Pinyin, true);
+            push(imported_user, user_source, true);
         }
         if fuzzy {
             push(self.fuzzy(py, &wanted, limit), Source::Pinyin, true);
@@ -1145,19 +1287,23 @@ fn user_word_matches_separators(word: &UserWord, wanted: &[usize]) -> bool {
 }
 
 /// Parses user words (`word code` per line, whitespace-separated, `#` starts a comment) into
-/// `user`; a later line for the same word and code moves it to the front.
+/// `user`; a later line for the same word and code moves it to the front. Lines ending with
+/// `# imported` (written by [`crate::merge_user_words`]) are marked as batch-imported so they
+/// rank after exact built-in matches instead of displacing common words.
 fn parse_user_words(user: &mut UserWords, contents: &str) {
     for line in contents
         .strip_prefix('\u{feff}')
         .unwrap_or(contents)
         .lines()
     {
-        let mut fields = line.split_whitespace();
+        let (body, comment) = line.split_once('#').map_or((line, ""), |(b, c)| (b, c));
+        let imported = comment.trim().eq_ignore_ascii_case("imported");
+        let mut fields = body.split_whitespace();
         let (Some(text), Some(code)) = (fields.next(), fields.next()) else {
             continue;
         };
         let code = code.to_ascii_lowercase();
-        if text.starts_with('#') || !code.bytes().all(|b| b.is_ascii_lowercase()) {
+        if !code.bytes().all(|b| b.is_ascii_lowercase()) {
             continue;
         }
         let syllables = fields
@@ -1171,6 +1317,7 @@ fn parse_user_words(user: &mut UserWords, contents: &str) {
             UserWord {
                 text: text.into(),
                 syllables,
+                imported,
             },
         );
     }

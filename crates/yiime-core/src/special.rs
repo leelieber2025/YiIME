@@ -118,8 +118,35 @@ pub fn local_now() -> LocalDateTime {
     }
 }
 
+use crate::shuangpin::Shuangpin;
+
+/// Whether `code` is a dynamic date/time trigger (`rq`, `sj`, `riqi`, `shijian`, `vrq`, `vsj`).
+pub fn is_datetime_code(code: &str) -> bool {
+    matches!(code, "rq" | "riqi" | "vrq" | "sj" | "shijian" | "vsj")
+}
+
+/// Whether `(code, word)` is a dynamically generated date/time candidate (which must not be
+/// recorded by auto-learning, or yesterday's date would stick at #1).
+pub fn is_datetime_candidate(code: &str, word: &str) -> bool {
+    is_datetime_code(code) && word.bytes().any(|b| b.is_ascii_digit())
+}
+
 /// Quick date/time and scientific/Greek symbol candidates for `code` at `dt`.
 pub fn special_candidates_at(code: &str, dt: LocalDateTime) -> Vec<String> {
+    special_candidates_at_mode(code, dt, None)
+}
+
+/// Quick date/time and scientific/Greek symbol candidates for `code` at `dt`, skipping codes that
+/// conflict with valid Shuangpin syllables when `shuangpin` is active (e.g. Xiaohe `vs` = zhong,
+/// `sj` = san; non-conflicting `vrq`, `vsj`, `vxl`, `vfh`, `vjt`, `vsb` remain available).
+pub fn special_candidates_at_mode(
+    code: &str,
+    dt: LocalDateTime,
+    shuangpin: Option<Shuangpin>,
+) -> Vec<String> {
+    if shuangpin.is_some() && code.len() < 3 {
+        return Vec::new();
+    }
     let static_list: &[&str] = match code {
         "rq" | "riqi" | "vrq" => {
             return vec![
@@ -172,7 +199,12 @@ pub fn special_candidates_at(code: &str, dt: LocalDateTime) -> Vec<String> {
 
 /// Quick date/time and scientific/Greek symbol candidates using the current local clock.
 pub fn special_candidates(code: &str) -> Vec<String> {
-    special_candidates_at(code, local_now())
+    special_candidates_at_mode(code, local_now(), None)
+}
+
+/// Quick date/time and scientific/Greek symbol candidates for the active input mode.
+pub fn special_candidates_for_mode(code: &str, shuangpin: Option<Shuangpin>) -> Vec<String> {
+    special_candidates_at_mode(code, local_now(), shuangpin)
 }
 
 #[cfg(test)]
@@ -201,5 +233,12 @@ mod tests {
         assert!(special_candidates_at("vc", dt).contains(&"℃".to_owned()));
         assert!(special_candidates_at("vfh", dt).contains(&"±".to_owned()));
         assert!(special_candidates_at("hello", dt).is_empty());
+        // Shuangpin skips conflicting 2-letter codes (`vs`, `sj`, `rq`) while keeping `vrq`/`vsj`/`vxl`.
+        assert!(special_candidates_at_mode("vs", dt, Some(Shuangpin::Xiaohe)).is_empty());
+        assert!(special_candidates_at_mode("sj", dt, Some(Shuangpin::Xiaohe)).is_empty());
+        assert!(special_candidates_at_mode("rq", dt, Some(Shuangpin::Xiaohe)).is_empty());
+        assert!(!special_candidates_at_mode("vrq", dt, Some(Shuangpin::Xiaohe)).is_empty());
+        assert!(!special_candidates_at_mode("vsj", dt, Some(Shuangpin::Xiaohe)).is_empty());
+        assert!(!special_candidates_at_mode("vxl", dt, Some(Shuangpin::Xiaohe)).is_empty());
     }
 }

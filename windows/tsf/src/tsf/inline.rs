@@ -16,7 +16,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 };
 use yiime_core::inline_ui::{
     CandidateView, DisplayCandidate, HitTarget, InlineKey, InlineKeyOutcome, LogicalInline,
-    build_candidates, layout_candidate_bar,
+    build_candidates_with_learned, layout_candidate_bar,
 };
 
 const CANDIDATE_GUID: GUID = GUID::from_u128(0xd39fb88b_09bb_4ca2_a050_174b5ab3b7c0);
@@ -32,6 +32,127 @@ const PILL_PAD_X: i32 = 5;
 const TRAIL_SLOT: i32 = 18;
 static DICTIONARY: DictionaryLock<yiime_core::MixedInput> = DictionaryLock::new();
 static USER_WORDS: Mutex<Option<yiime_core::UserWordsReloader>> = Mutex::new(None);
+static LEARNED: Mutex<Option<yiime_core::Learned>> = Mutex::new(None);
+
+struct TsfDpapi;
+impl yiime_core::Sealer for TsfDpapi {
+    fn seal(&self, data: &[u8]) -> Option<Vec<u8>> {
+        unsafe { tsf_dpapi(data, true) }
+    }
+    fn open(&self, data: &[u8]) -> Option<Vec<u8>> {
+        unsafe { tsf_dpapi(data, false) }
+    }
+}
+
+unsafe fn tsf_dpapi(data: &[u8], encrypt: bool) -> Option<Vec<u8>> {
+    #[repr(C)]
+    struct CryptBlob {
+        cb_data: u32,
+        pb_data: *mut u8,
+    }
+    #[link(name = "crypt32")]
+    unsafe extern "system" {
+        fn CryptProtectData(
+            data_in: *const CryptBlob,
+            desc: *const u16,
+            entropy: *const CryptBlob,
+            reserved: *mut std::ffi::c_void,
+            prompt: *const std::ffi::c_void,
+            flags: u32,
+            data_out: *mut CryptBlob,
+        ) -> i32;
+        fn CryptUnprotectData(
+            data_in: *const CryptBlob,
+            desc: *mut *mut u16,
+            entropy: *const CryptBlob,
+            reserved: *mut std::ffi::c_void,
+            prompt: *const std::ffi::c_void,
+            flags: u32,
+            data_out: *mut CryptBlob,
+        ) -> i32;
+    }
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn LocalFree(hmem: *mut std::ffi::c_void) -> *mut std::ffi::c_void;
+    }
+    const CRYPTPROTECT_UI_FORBIDDEN: u32 = 0x1;
+    let input = CryptBlob {
+        cb_data: data.len() as u32,
+        pb_data: data.as_ptr() as *mut u8,
+    };
+    let mut output = CryptBlob {
+        cb_data: 0,
+        pb_data: std::ptr::null_mut(),
+    };
+    let ok = if encrypt {
+        unsafe {
+            CryptProtectData(
+                &input,
+                std::ptr::null(),
+                std::ptr::null(),
+                std::ptr::null_mut(),
+                std::ptr::null(),
+                CRYPTPROTECT_UI_FORBIDDEN,
+                &mut output,
+            )
+        }
+    } else {
+        unsafe {
+            CryptUnprotectData(
+                &input,
+                std::ptr::null_mut(),
+                std::ptr::null(),
+                std::ptr::null_mut(),
+                std::ptr::null(),
+                CRYPTPROTECT_UI_FORBIDDEN,
+                &mut output,
+            )
+        }
+    };
+    if ok == 0 || output.pb_data.is_null() {
+        return None;
+    }
+    let slice = unsafe { std::slice::from_raw_parts(output.pb_data, output.cb_data as usize) };
+    let out = slice.to_vec();
+    unsafe { LocalFree(output.pb_data as *mut std::ffi::c_void) };
+    Some(out)
+}
+
+fn learned_path() -> Option<PathBuf> {
+    let appdata = PathBuf::from(std::env::var_os("APPDATA")?);
+    let dir = appdata.join("YiIME");
+    let legacy = appdata.join("InputTranslation");
+    let folder = if !dir.exists() && legacy.is_dir() {
+        legacy
+    } else {
+        dir
+    };
+    Some(folder.join(yiime_core::LEARNED_FILE))
+}
+
+fn with_learned<R>(f: impl FnOnce(&mut yiime_core::Learned) -> R) -> R {
+    let mut guard = LEARNED
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let learned =
+        guard.get_or_insert_with(|| yiime_core::Learned::load(learned_path(), Box::new(TsfDpapi)));
+    f(learned)
+}
+
+fn remember_inline_pick(code: &str, word: &str) {
+    if option(Flag::Learn) && !code.is_empty() && !word.is_empty() {
+        let input = dictionary();
+        with_learned(|learned| {
+            learned.record_with_phrase_wubi(code, word, |phrase| input.wubi_code(phrase));
+        });
+    }
+}
+
+fn break_inline_phrase() {
+    if option(Flag::Learn) {
+        with_learned(|learned| learned.break_phrase());
+    }
+}
 
 fn user_words_path() -> Option<PathBuf> {
     let appdata = PathBuf::from(std::env::var_os("APPDATA")?);
@@ -111,16 +232,33 @@ fn refresh_user_words(input: &yiime_core::MixedInput) {
 }
 
 fn candidates(code: &str) -> Vec<DisplayCandidate> {
-    build_candidates(
-        dictionary(),
-        code,
-        page_size(),
-        option(Flag::FuzzyPinyin),
-        option(Flag::Traditional),
-        option(Flag::CommonOnly),
-        option(Flag::PinyinFirst),
-        shuangpin_scheme(),
-    )
+    if option(Flag::Learn) {
+        with_learned(|learned| {
+            build_candidates_with_learned(
+                dictionary(),
+                code,
+                page_size(),
+                option(Flag::FuzzyPinyin),
+                option(Flag::Traditional),
+                option(Flag::CommonOnly),
+                option(Flag::PinyinFirst),
+                shuangpin_scheme(),
+                Some(learned),
+            )
+        })
+    } else {
+        build_candidates_with_learned(
+            dictionary(),
+            code,
+            page_size(),
+            option(Flag::FuzzyPinyin),
+            option(Flag::Traditional),
+            option(Flag::CommonOnly),
+            option(Flag::PinyinFirst),
+            shuangpin_scheme(),
+            None,
+        )
+    }
 }
 
 fn page_len() -> usize {
@@ -944,7 +1082,7 @@ fn paint_candidates(hwnd: HWND) {
         let Some(&(x, y, w)) = layout.items.get(index) else {
             break;
         };
-        if index == 0 {
+        if index == view.selected_index() {
             fill_round(
                 hdc,
                 windows_sys::Win32::Foundation::RECT {
@@ -1271,6 +1409,13 @@ impl CandidateUi {
             accepted
         }
     }
+    fn move_selection(&self, forward: bool) -> bool {
+        let changed = self.view.borrow_mut().move_selection(forward);
+        if changed {
+            self.repaint();
+        }
+        true
+    }
     fn dispatch_outcome(
         &self,
         context: &ITfContext,
@@ -1291,6 +1436,7 @@ impl CandidateUi {
                 self.edit(context, client_id, Action::PickPartial { committed, rest })
             }
             InlineKeyOutcome::Page(forward) => self.turn_page(forward),
+            InlineKeyOutcome::MoveSelection(forward) => self.move_selection(forward),
             InlineKeyOutcome::Swallow => true,
             InlineKeyOutcome::NotHandled => false,
         }
@@ -1300,10 +1446,38 @@ impl CandidateUi {
         let Some(context) = context else {
             return;
         };
+        let prev_code = self
+            .logical
+            .borrow()
+            .code(&context)
+            .unwrap_or("")
+            .to_owned();
         let choice = self.page_choice(index);
         let outcome = self.logical.borrow_mut().pick_choice(&context, choice);
         if let Some(outcome) = outcome {
+            self.record_outcome(&prev_code, &outcome, false);
             let _ = self.dispatch_outcome(&context, client_id, outcome);
+        }
+    }
+    fn record_outcome(&self, prev_code: &str, outcome: &InlineKeyOutcome, had_typed: bool) {
+        match outcome {
+            InlineKeyOutcome::Finish(text) => {
+                if had_typed || text.is_empty() || text == prev_code {
+                    break_inline_phrase();
+                } else if !option(Flag::Traditional) {
+                    remember_inline_pick(prev_code, text);
+                }
+            }
+            InlineKeyOutcome::PickPartial { committed, rest } => {
+                if !committed.is_empty() && !option(Flag::Traditional) {
+                    let letters = prev_code.replace('\'', "");
+                    let consumed = &letters[..letters.len().saturating_sub(rest.len())];
+                    if !consumed.is_empty() {
+                        remember_inline_pick(consumed, committed);
+                    }
+                }
+            }
+            _ => {}
         }
     }
     fn advise_layout(&self, context: &ITfContext, client_id: u32) {
@@ -1422,6 +1596,7 @@ impl InlineInput {
     ) -> bool {
         self.sync_logical_from_state(context);
         let shift = unsafe { GetKeyState(VK_SHIFT as i32) } < 0;
+        let ctrl = unsafe { GetKeyState(VK_CONTROL as i32) } < 0;
         let caps = unsafe { GetKeyState(VK_CAPITAL as i32) } & 1 != 0;
         let scheme = shuangpin_scheme();
         // Microsoft Wubi rules as in the draft box (Composer::type_letter): not with pinyin
@@ -1437,12 +1612,24 @@ impl InlineInput {
                 .next()
                 .map(|row| (row.text, row.rest))
         };
-        let page_code = self.ui.view.borrow().code.clone();
+        let prev_code = self
+            .ui
+            .logical
+            .borrow()
+            .code(context)
+            .unwrap_or("")
+            .to_owned();
+        let had_typed = typed.is_some() || key == 0x0d || key == 0x1b;
+        let (page_code, selected) = {
+            let view = self.ui.view.borrow();
+            (view.code.clone(), view.selected_index())
+        };
         let outcome = self.ui.logical.borrow_mut().handle_key_with(
             context,
             InlineKey {
                 key,
                 shift,
+                ctrl,
                 caps_lock: caps,
                 comma_period_paging: option(Flag::CommaPeriodPaging),
                 shuangpin: scheme,
@@ -1452,10 +1639,12 @@ impl InlineInput {
                 select_input: Some(dictionary()),
                 bracket_char_pick: option(Flag::BracketCharPick),
                 page_code: Some(page_code.as_str()),
+                selected,
             },
             |idx| self.ui.page_choice(idx),
             &first_for,
         );
+        self.ui.record_outcome(&prev_code, &outcome, had_typed);
         self.ui.dispatch_outcome(context, client_id, outcome)
     }
     /// Shift tap while composing: commit the letters as typed (English), as Microsoft Pinyin and
@@ -1484,6 +1673,7 @@ impl InlineInput {
         let text = yiime_core::shift_commit_text(&code);
         let committed = self.ui.edit(&context, client_id, Action::Finish(text));
         if committed {
+            break_inline_phrase();
             let _ = self.ui.logical.borrow_mut().commit_raw(&context);
             log("Shift 单击：编码按英文上屏");
         } else {
@@ -1502,6 +1692,7 @@ impl InlineInput {
         }
     }
     pub(super) fn cancel(&self, client_id: u32) {
+        break_inline_phrase();
         self.ui.logical.borrow_mut().clear();
         let Some(state) = self.ui.state.borrow_mut().take() else {
             self.ui.end_ui();

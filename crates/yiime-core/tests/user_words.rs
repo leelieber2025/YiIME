@@ -18,24 +18,33 @@ fn first(input: &MixedInput, code: &str, pinyin_first: bool) -> (String, Source)
 }
 
 #[test]
-fn imported_pinyin_words_rank_first_in_both_orders() {
+fn imported_pinyin_words_follow_builtin_while_manual_words_rank_first() {
     let input = MixedInput::bundled();
     // Built-in words come first before the import.
     let before = first(&input, "shiyou", true).0;
     assert_ne!(before, "诗友");
+    // Bulk-imported words do not displace built-in common words, but are still present.
     let (contents, added) = merge_user_words("", &parse_text_export("'shi'you 诗友\n"));
     assert_eq!(added, 1);
-    let input = input.with_user_words(&contents);
+    let imported = input.with_user_words(&contents);
+    assert_eq!(first(&imported, "shiyou", true).0, before);
+    for pinyin_first in [true, false] {
+        let all = imported.candidates_filtered("shiyou", 20, 9, false, pinyin_first, true, true);
+        assert!(
+            all.iter()
+                .any(|c| c.text == "诗友" && c.source == Source::Pinyin),
+            "pinyin_first = {pinyin_first}"
+        );
+    }
+    // Manually added user words still rank first in both orders.
+    let manual = MixedInput::bundled().with_user_words("诗友 shiyou\n");
     for pinyin_first in [true, false] {
         assert_eq!(
-            first(&input, "shiyou", pinyin_first),
+            first(&manual, "shiyou", pinyin_first),
             ("诗友".to_owned(), Source::Pinyin),
             "pinyin_first = {pinyin_first}"
         );
     }
-    // The built-in word is still there, right after.
-    let all = input.candidates_filtered("shiyou", 20, 9, false, true, true, true);
-    assert!(all.iter().skip(1).any(|candidate| candidate.text == before));
 }
 
 #[test]
@@ -72,14 +81,27 @@ fn import_reaches_a_running_service_without_restart() {
     // Next session or code in the running service: reload in place.
     let changed = reloader.check().unwrap();
     input.set_user_words(&changed);
-    assert_eq!(first(&held, "shiyou", true).0, "诗友");
-    assert_eq!(first(&held, "shiyou", false).0, "诗友");
+    assert!(
+        held.candidates_filtered("shiyou", 20, 9, false, true, true, true)
+            .iter()
+            .any(|c| c.text == "诗友")
+    );
+    assert!(
+        held.candidates_filtered("shiyou", 20, 9, false, false, true, true)
+            .iter()
+            .any(|c| c.text == "诗友")
+    );
     assert_eq!(reloader.check(), None);
 
     // Removing the word from the file (e.g. in Notepad) takes it out again.
     std::fs::write(&path, "# 用户词库\n").unwrap();
     input.set_user_words(&reloader.check().unwrap());
-    assert_ne!(first(&held, "shiyou", true).0, "诗友");
+    assert!(
+        !held
+            .candidates_filtered("shiyou", 20, 9, false, true, true, true)
+            .iter()
+            .any(|c| c.text == "诗友")
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }
 

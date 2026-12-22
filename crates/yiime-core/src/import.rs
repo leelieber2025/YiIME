@@ -174,10 +174,17 @@ pub fn decode_text(bytes: &[u8]) -> Option<String> {
 
 const SCEL_PINYIN_TABLE: usize = 0x1540;
 const SCEL_WORDS: usize = 0x2628;
+const SCEL_DELTBL_UTF16: &[u8] = b"D\0E\0L\0T\0B\0L\0";
+const SCEL_DELTBL_ASCII: &[u8] = b"DELTBL";
+
+fn is_scel_header(bytes: &[u8]) -> bool {
+    bytes.len() >= 8
+        && (bytes[4..8] == [0x44, 0x43, 0x53, 0x01] || bytes[4..8] == [0x45, 0x43, 0x53, 0x01])
+}
 
 /// Words from a Sogou cell dictionary (.scel). Errors describe a malformed file.
 pub fn parse_scel(bytes: &[u8]) -> Result<Vec<ImportedWord>, &'static str> {
-    if bytes.len() < SCEL_WORDS || bytes[4..8] != [0x44, 0x43, 0x53, 0x01] {
+    if bytes.len() < SCEL_WORDS || !is_scel_header(bytes) {
         return Err("不是搜狗细胞词库（.scel）文件");
     }
     let mut at = SCEL_PINYIN_TABLE + 4;
@@ -218,9 +225,22 @@ pub fn parse_scel(bytes: &[u8]) -> Result<Vec<ImportedWord>, &'static str> {
     }
     let mut words = Vec::new();
     let mut at = SCEL_WORDS;
+    let mut stopped_at_trailer = false;
     while at + 4 <= bytes.len() {
+        let rest = &bytes[at..];
+        if rest.starts_with(SCEL_DELTBL_UTF16)
+            || rest.starts_with(SCEL_DELTBL_ASCII)
+            || rest.iter().all(|&b| b == 0)
+        {
+            stopped_at_trailer = true;
+            break;
+        }
         let same = u16_at(at)?;
         let pinyin_len = u16_at(at + 2)?;
+        if (same == 0 || pinyin_len == 0) && !words.is_empty() {
+            stopped_at_trailer = true;
+            break;
+        }
         if pinyin_len % 2 != 0 {
             return Err("词库文件不完整");
         }
@@ -260,7 +280,7 @@ pub fn parse_scel(bytes: &[u8]) -> Result<Vec<ImportedWord>, &'static str> {
             }
         }
     }
-    if at != bytes.len() {
+    if !stopped_at_trailer && at != bytes.len() && !bytes[at..].iter().all(|&b| b == 0) {
         return Err("词库文件不完整");
     }
     Ok(words)
@@ -268,7 +288,7 @@ pub fn parse_scel(bytes: &[u8]) -> Result<Vec<ImportedWord>, &'static str> {
 
 /// Imports a file's bytes (.scel by its header, otherwise a text export).
 pub fn import_words(bytes: &[u8]) -> Result<ImportResult, &'static str> {
-    if bytes.len() >= 8 && bytes[4..8] == [0x44, 0x43, 0x53, 0x01] {
+    if is_scel_header(bytes) {
         let words = parse_scel(bytes)?;
         return Ok(ImportResult { words, skipped: 0 });
     }
@@ -302,10 +322,10 @@ pub fn merge_user_words(existing: &str, words: &[ImportedWord]) -> (String, usiz
     for word in words {
         if seen.insert((word.word.clone(), word.code.clone())) {
             if word.syllables.is_empty() {
-                contents.push_str(&format!("{} {}\r\n", word.word, word.code));
+                contents.push_str(&format!("{} {} # imported\r\n", word.word, word.code));
             } else {
                 contents.push_str(&format!(
-                    "{} {} {}\r\n",
+                    "{} {} {} # imported\r\n",
                     word.word, word.code, word.syllables
                 ));
             }
@@ -487,7 +507,7 @@ mod tests {
         }
         let contents = std::fs::read_to_string(&path).unwrap();
         for word in words {
-            assert!(contents.contains(&format!("{word} ci\r\n")));
+            assert!(contents.contains(&format!("{word} ci # imported\r\n")));
         }
         std::fs::remove_dir_all(dir).unwrap();
     }
@@ -499,9 +519,17 @@ mod tests {
             &pairs(&[("你好", "nihao"), ("中国", "zhongguo")]),
         );
         assert_eq!(added, 1);
-        assert_eq!(contents, "# header\n你好 nihao\n中国 zhongguo\r\n");
+        assert_eq!(
+            contents,
+            "# header\n你好 nihao\n中国 zhongguo # imported\r\n"
+        );
         let input = crate::MixedInput::bundled().with_user_words(&contents);
-        assert_eq!(input.candidates("zhongguo", 1)[0].text, "中国");
+        assert!(
+            input
+                .candidates("zhongguo", 10)
+                .iter()
+                .any(|c| c.text == "中国")
+        );
     }
 
     #[test]
@@ -535,5 +563,42 @@ mod tests {
         // Odd syllable len
         buf[p + 2..p + 4].copy_from_slice(&3u16.to_le_bytes());
         assert_eq!(parse_scel(&buf), Err("词库文件不完整"));
+    }
+
+    #[test]
+    fn scel_accepts_0x45_header_and_deltbl_trailer() {
+        let mut bytes = vec![0u8; SCEL_PINYIN_TABLE];
+        // 0x45 header variant
+        bytes[..12].copy_from_slice(&[0x40, 0x15, 0, 0, 0x45, 0x43, 0x53, 0x01, 1, 0, 0, 0]);
+        bytes.extend([1, 0, 0, 0]);
+        let syl = utf16("ni");
+        bytes.extend(0u16.to_le_bytes());
+        bytes.extend((syl.len() as u16).to_le_bytes());
+        bytes.extend(syl);
+        bytes.resize(SCEL_WORDS, 0);
+        // One word: 你
+        bytes.extend([1, 0, 2, 0, 0, 0]);
+        let word = utf16("你");
+        bytes.extend((word.len() as u16).to_le_bytes());
+        bytes.extend(word);
+        bytes.extend([4, 0, 0, 0, 0, 0]);
+
+        // UTF-16LE DELTBL trailer
+        let mut with_utf16_deltbl = bytes.clone();
+        with_utf16_deltbl.extend(SCEL_DELTBL_UTF16);
+        with_utf16_deltbl.extend([1, 0, 2, 0, 0x41, 0x00]);
+        assert_eq!(
+            codes(&import_words(&with_utf16_deltbl).unwrap().words),
+            codes(&pairs(&[("你", "ni")]))
+        );
+
+        // ASCII DELTBL trailer
+        let mut with_ascii_deltbl = bytes.clone();
+        with_ascii_deltbl.extend(SCEL_DELTBL_ASCII);
+        with_ascii_deltbl.extend([0xFF, 0x01, 0x02]);
+        assert_eq!(
+            codes(&import_words(&with_ascii_deltbl).unwrap().words),
+            codes(&pairs(&[("你", "ni")]))
+        );
     }
 }

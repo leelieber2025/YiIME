@@ -88,12 +88,28 @@ fn odd_keys_and_partial_picks_keep_typed_keys() {
 }
 
 #[test]
-fn imported_pinyin_words_come_first_in_shuangpin() {
+fn imported_pinyin_words_are_reachable_without_displacing_builtin_in_shuangpin() {
     let words = yiime_core::parse_text_export("'ni'hao 妮好\n");
     let (contents, _) = yiime_core::merge_user_words("", &words);
     let input = MixedInput::bundled().with_user_words(&contents);
+    // Built-in 你好 stays #1; imported 妮好 is present in exact candidates.
     assert_eq!(
         first(&input, Shuangpin::Xiaohe, "nihc").as_deref(),
+        Some("你好")
+    );
+    let mut composer = Composer::default();
+    composer.set_code(
+        &input,
+        "nihc".into(),
+        &options(Shuangpin::Xiaohe),
+        &Learned::default(),
+    );
+    assert!(composer.candidates.iter().any(|c| c.text == "妮好"));
+
+    // Manually added user word still ranks #1.
+    let manual = MixedInput::bundled().with_user_words("妮好 nihao ni hao\n");
+    assert_eq!(
+        first(&manual, Shuangpin::Xiaohe, "nihc").as_deref(),
         Some("妮好")
     );
 }

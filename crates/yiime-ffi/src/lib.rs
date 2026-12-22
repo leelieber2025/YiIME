@@ -43,6 +43,13 @@ fn remember_pick(code: &str, word: &str) {
     });
 }
 
+fn break_phrase() {
+    if !learn_enabled() {
+        return;
+    }
+    with_learned_mut(|learned| learned.break_phrase());
+}
+
 const RULES: LetterRules = LetterRules {
     push_fifth: true,
     auto_commit4: true,
@@ -200,11 +207,13 @@ impl Ime {
             }
             Some(LetterAction::Raw { .. }) if self.active() => {
                 self.flush_all();
+                break_phrase();
                 self.draft.insert(&ch.to_string());
                 true
             }
             _ if self.active() && !ch.is_control() => {
                 self.flush_all();
+                break_phrase();
                 let text = self
                     .quotes
                     .punctuate(
@@ -230,12 +239,14 @@ impl Ime {
             return false;
         }
         self.flush_all();
+        break_phrase();
         self.draft.insert(&clean);
         true
     }
     /// Shift tap: toggles the inline English segment; entering English puts the pending code into
     /// the draft as letters.
     pub fn shift_tap(&mut self) {
+        break_phrase();
         if !self.english {
             if let Some(letters) = literal_code(&self.composer.code) {
                 self.draft.insert(&letters);
@@ -246,6 +257,7 @@ impl Ime {
     }
     /// Enter while composing: the code goes into the draft as letters (as in Microsoft Pinyin).
     pub fn commit_code(&mut self) {
+        break_phrase();
         if let Some(letters) = literal_code(&self.composer.code) {
             self.draft.insert(&letters);
         }

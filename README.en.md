@@ -8,10 +8,11 @@
 [![Downloads](https://img.shields.io/github/downloads/leelieber2025/YiIME/total)](https://github.com/leelieber2025/YiIME/releases)
 
 YiIME 译 is a free, open-source (GPL-3.0) Windows 10/11 input method (TSF). Type Chinese in any
-application with Wubi 86 and Pinyin mixed (no switching). The current development build composes
-in the target field and picks a candidate there; **Ctrl+Alt+T** opens the draft editor for
-translation. Released packages describe their own input flow. A plain Wubi mode without translation
-is one shortcut away (Ctrl+Shift+Space).
+application with Wubi 86 and Pinyin mixed (no switching). By default it starts in **translation
+mode**, opening the floating draft editor when you type letters (press **Enter** to translate to
+English, or **Shift+Enter** / **Ctrl+Enter** to commit Chinese). Press **Ctrl+Shift+Space** to
+switch to **plain Wubi mode** for direct in-document composition (and use **Ctrl+Alt+T** whenever
+you want to open the draft editor). Released packages describe their own input flow.
 
 ## Download
 
@@ -35,8 +36,11 @@ Versions with `-rc.N` are release candidates (marked pre-release). Verify downlo
   Google Cloud, DeepL, or any OpenAI-compatible LLM. Fallback to another service is off by default.
 - Common-characters filter (on by default): rare CJK extension characters are hidden and
   non-GB 2312 single characters (mostly Traditional forms) rank last for Simplified output.
-- Optional learning with time decay, encrypted with DPAPI; translation history (on by default,
-  encrypted, can be turned off and cleared).
+- Optional learning with time decay (off by default on Windows, encrypted with DPAPI; macOS beta
+  currently keeps learning on by default in plain text under `~/Library/Application Support/YiIME`);
+  translation history (on by default on Windows, encrypted, can be turned off and cleared).
+- System proxy support on Windows (reads Windows Internet Settings proxy in addition to
+  `HTTPS_PROXY` / `HTTP_PROXY` / `NO_PROXY` environment variables).
 - Privacy: what is sent where and every local file are listed in [SECURITY.md](SECURITY.md).
 
 ## Build from source

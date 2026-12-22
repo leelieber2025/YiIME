@@ -6,7 +6,7 @@
 use crate::dict::{Candidate, MixedInput, Source};
 use crate::learn::Learned;
 use crate::shuangpin::Shuangpin;
-use crate::text::to_traditional;
+use crate::text::{has_traditional_only_char, to_traditional};
 use std::collections::HashMap;
 
 /// Each query fetches `page_size × CANDIDATE_PAGES` candidates.
@@ -69,6 +69,8 @@ pub struct Composer {
     pub page_size: usize,
     /// Display text → hint: remaining Wubi keys for a Wubi match, or a full-code `(trwu)` for others.
     pub hints: HashMap<String, String>,
+    /// Display text (Traditional) → Simplified form, so learning always records Simplified text.
+    simplified: HashMap<String, String>,
 }
 
 impl Composer {
@@ -134,40 +136,40 @@ impl Composer {
             }
         }
         self.hints.clear();
-        for candidate in &mut candidates {
-            // Compute the hint from the Simplified text, then convert the display string.
-            let hint = input.candidate_hint(&code, candidate);
-            if options.traditional {
-                candidate.text = to_traditional(&candidate.text);
-            }
-            if !hint.is_empty() {
-                self.hints.entry(candidate.text.clone()).or_insert(hint);
-            }
+        if !code.is_empty() {
+            self.simplified.clear();
         }
-        if options.traditional {
-            let mut seen = std::collections::HashSet::new();
-            candidates.retain(|item| seen.insert((item.text.clone(), item.rest.clone())));
+        for candidate in &candidates {
+            // Compute the hint from the Simplified text before any Traditional conversion.
+            let hint = input.candidate_hint(&code, candidate);
+            if !hint.is_empty() {
+                let display = if options.traditional {
+                    to_traditional(&candidate.text)
+                } else {
+                    candidate.text.clone()
+                };
+                self.hints.entry(display).or_insert(hint);
+            }
         }
         if options.learn {
             // Surface dynamically learned phrases not present in the static dictionary.
+            // In Simplified mode, skip Traditional-only words learned while Traditional mode was on.
             let promoted = learned.promoted_words(&code);
             if !promoted.is_empty() {
                 let insert_at = candidates.iter().take_while(|c| c.user).count();
                 let mut offset = 0;
                 for word in promoted {
-                    let display = if options.traditional {
-                        to_traditional(&word)
-                    } else {
-                        word
-                    };
+                    if !options.traditional && has_traditional_only_char(&word) {
+                        continue;
+                    }
                     if !candidates
                         .iter()
-                        .any(|c| c.text == display && c.rest.is_empty())
+                        .any(|c| c.text == word && c.rest.is_empty())
                     {
                         candidates.insert(
                             insert_at + offset,
                             Candidate {
-                                text: display,
+                                text: word,
                                 source: Source::Pinyin,
                                 complete: true,
                                 rest: String::new(),
@@ -192,9 +194,22 @@ impl Composer {
                 learned.reorder(&code, &mut candidates);
             }
         }
+        if options.traditional {
+            for candidate in &mut candidates {
+                let trad = to_traditional(&candidate.text);
+                if trad != candidate.text {
+                    self.simplified
+                        .entry(trad.clone())
+                        .or_insert_with(|| candidate.text.clone());
+                }
+                candidate.text = trad;
+            }
+            let mut seen = std::collections::HashSet::new();
+            candidates.retain(|item| seen.insert((item.text.clone(), item.rest.clone())));
+        }
         // Insert quick date/time and scientific symbol candidates right after exact complete
         // Wubi/Pinyin matches (capped at 3 so they always appear on page 1 without displacing #1).
-        let specials = crate::special::special_candidates(&code);
+        let specials = crate::special::special_candidates_for_mode(&code, options.shuangpin);
         if !specials.is_empty() {
             let exact_end = candidates
                 .iter()
@@ -244,6 +259,13 @@ impl Composer {
     /// Wubi hint shown after a candidate (empty if none).
     pub fn hint(&self, candidate: &Candidate) -> String {
         self.hints.get(&candidate.text).cloned().unwrap_or_default()
+    }
+    /// Simplified form to record for learning (maps Traditional display text back to Simplified).
+    pub fn learn_text<'a>(&'a self, display: &'a str) -> &'a str {
+        self.simplified
+            .get(display)
+            .map(String::as_str)
+            .unwrap_or(display)
     }
     pub fn turn_page(&mut self, forward: bool) {
         let pages = self.page_count();
@@ -314,27 +336,35 @@ impl Composer {
             if self.code.is_empty() {
                 break;
             }
-            match self.candidate_at(0) {
+            match self.candidate_at(self.selected_index()) {
                 Some(pick) if pick.rest.len() < self.code.replace('\'', "").len() => {
+                    let saved_simplified = std::mem::take(&mut self.simplified);
                     self.set_code(input, pick.rest.clone(), options, learned);
+                    for (k, v) in saved_simplified {
+                        self.simplified.entry(k).or_insert(v);
+                    }
                     steps.push(Flushed::Pick(pick));
                 }
                 _ => {
                     steps.push(Flushed::Raw(std::mem::take(&mut self.code)));
+                    let saved_simplified = std::mem::take(&mut self.simplified);
                     self.set_code(input, String::new(), options, learned);
+                    self.simplified = saved_simplified;
                 }
             }
         }
         if !self.code.is_empty() {
             steps.push(Flushed::Raw(std::mem::take(&mut self.code)));
+            let saved_simplified = std::mem::take(&mut self.simplified);
             self.set_code(input, String::new(), options, learned);
+            self.simplified = saved_simplified;
         }
         steps
     }
-    /// What space/punctuation/Shift+letter commits: the first candidate on this page, or the raw
-    /// code (second item false) when there is none.
+    /// What space/punctuation/Shift+letter commits: the highlighted candidate on this page, or the
+    /// raw code (second item false) when there is none.
     pub fn first_or_raw(&self) -> (String, bool) {
-        match self.candidate_at(0) {
+        match self.candidate_at(self.selected_index()) {
             Some(pick) => (pick.text, true),
             None => (self.code.clone(), false),
         }
@@ -651,5 +681,62 @@ mod tests {
         learned.record_with_phrase("guo", "国");
         composer.set_code(&input, "zhongguo".into(), &options, &learned);
         assert_eq!(composer.candidates[0].text, "中国");
+    }
+
+    #[test]
+    fn flush_all_and_first_or_raw_commit_highlighted_candidate() {
+        let pinyin = "...\n是\tshi\t100\n时\tshi\t90\n事\tshi\t80\n";
+        let input = crate::MixedInput::from_rime("...\n", pinyin);
+        let options = ComposeOptions {
+            page_size: 5,
+            traditional: false,
+            learn: false,
+            fuzzy: false,
+            pinyin_first: true,
+            common_only: false,
+            shuangpin: None,
+        };
+        let learned = Learned::default();
+        let mut composer = Composer::default();
+        composer.set_code(&input, "shi".into(), &options, &learned);
+        composer.move_selection(true);
+        assert_eq!(composer.first_or_raw(), ("时".to_owned(), true));
+        let steps = composer.flush_all(&input, &options, &learned);
+        assert_eq!(steps.len(), 1);
+        match &steps[0] {
+            Flushed::Pick(pick) => assert_eq!(pick.text, "时"),
+            other => panic!("expected Pick(时), got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn traditional_learned_word_does_not_leak_into_simplified() {
+        let pinyin = "...\n中国\tzhong guo\t100\n忠果\tzhong guo\t50\n";
+        let input = crate::MixedInput::from_rime("...\n", pinyin);
+        let mut learned = Learned::default();
+        let mut composer = Composer::default();
+        let trad_opts = ComposeOptions {
+            page_size: 5,
+            traditional: true,
+            learn: true,
+            fuzzy: false,
+            pinyin_first: true,
+            common_only: false,
+            shuangpin: None,
+        };
+        composer.set_code(&input, "zhongguo".into(), &trad_opts, &learned);
+        assert_eq!(composer.candidates[0].text, "中國");
+        // Recording via learn_text stores Simplified "中国", not "中國".
+        assert_eq!(composer.learn_text("中國"), "中国");
+        // Even if a legacy Traditional word "中國" already exists in Learned, Simplified mode hides it.
+        learned.record("zhongguo", "中國");
+        learned.record("zhongguo", "中國");
+        let simp_opts = ComposeOptions {
+            traditional: false,
+            ..trad_opts
+        };
+        composer.set_code(&input, "zhongguo".into(), &simp_opts, &learned);
+        assert_eq!(composer.candidates[0].text, "中国");
+        assert!(composer.candidates.iter().all(|c| c.text != "中國"));
     }
 }

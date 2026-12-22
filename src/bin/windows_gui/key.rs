@@ -52,16 +52,20 @@ pub(super) unsafe fn pick(hwnd: HWND, state: &State, index: usize) -> bool {
         None => false,
     }
 }
-/// `[` `]`: commit the first/last character of the first candidate (a partial candidate leaves
+/// `[` `]`: commit the first/last character of the highlighted candidate (a partial candidate leaves
 /// the remaining syllables).
 unsafe fn pick_char_of_word(hwnd: HWND, state: &State, last: bool) -> bool {
-    let pick = state.composition.borrow().candidate_at(0);
+    let pick = {
+        let comp = state.composition.borrow();
+        comp.candidate_at(comp.selected_index())
+    };
     let Some(pick) = pick else {
         return false;
     };
     let Some(text) = yiime_core::char_of_word(&pick.text, last) else {
         return false;
     };
+    state.learned.borrow_mut().break_phrase();
     unsafe {
         if pick.rest.is_empty() {
             commit_into_draft(hwnd, state, &text);
@@ -157,6 +161,7 @@ unsafe fn insert_punctuation(state: &State, ch: char) -> bool {
     let Some(text) = text else {
         return false;
     };
+    state.learned.borrow_mut().break_phrase();
     if option(Flag::AutoPair) {
         // Auto-close: insert the opening and closing marks with the caret between them; a
         // closing mark right after the caret is skipped over.
@@ -231,26 +236,33 @@ pub(super) unsafe fn handle_char(hwnd: HWND, state: &State, unit: u32) -> bool {
 /// Carries out one [`KeyAction`]; true means handled.
 unsafe fn run_key_action(hwnd: HWND, state: &State, ch: char, action: KeyAction) -> bool {
     match action {
-        KeyAction::Pass => false,
+        KeyAction::Pass => {
+            state.learned.borrow_mut().break_phrase();
+            false
+        }
         KeyAction::FlushThenPass => {
             unsafe { flush_composition(hwnd, state) };
+            state.learned.borrow_mut().break_phrase();
             false
         }
         KeyAction::Ignore => true,
         KeyAction::SubmitChinese => {
-            // A pending code first puts its first candidate (or raw letters) into the draft. The
-            // box never inserts a newline.
+            // A pending code first puts its highlighted candidate (or raw letters) into the draft.
+            // The box never inserts a newline.
             unsafe {
                 flush_composition(hwnd, state);
+                state.learned.borrow_mut().break_phrase();
                 submit(hwnd, state, true);
             }
             true
         }
         KeyAction::Submit { chinese } => {
+            state.learned.borrow_mut().break_phrase();
             unsafe { submit(hwnd, state, chinese) };
             true
         }
         KeyAction::Cancel => {
+            state.learned.borrow_mut().break_phrase();
             unsafe { cancel_session(hwnd, state) };
             true
         }
@@ -292,6 +304,7 @@ unsafe fn run_key_action(hwnd: HWND, state: &State, ch: char, action: KeyAction)
             if flush_first {
                 unsafe { flush_composition(hwnd, state) };
             }
+            state.learned.borrow_mut().break_phrase();
             unsafe { insert_punctuation(state, ch) }
         }
         // `;` picks the 2nd candidate and `'` the 3rd (Microsoft Wubi).
@@ -315,10 +328,12 @@ unsafe fn run_key_action(hwnd: HWND, state: &State, ch: char, action: KeyAction)
         }
         KeyAction::CommitRaw => {
             let raw = state.composition.borrow().code.clone();
+            state.learned.borrow_mut().break_phrase();
             unsafe { commit_into_draft(hwnd, state, &raw) };
             true
         }
         KeyAction::ClearCode => {
+            state.learned.borrow_mut().break_phrase();
             if yiime_core::close_empty_box_on_clear(
                 state.tsf_service && !state.tsf_receiver.get().is_null(),
                 unsafe { GetWindowTextLengthW(state.edit) } == 0,

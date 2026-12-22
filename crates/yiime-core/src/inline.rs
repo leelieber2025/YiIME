@@ -76,14 +76,15 @@ pub mod ui {
     use crate::dict::{MixedInput, Source};
     use crate::engine::{
         LetterAction, LetterRules, char_of_word, classify_letter, edit_code, paging_direction_vk,
-        selection_index, shown_candidate, shuangpin_complete_and_pending,
+        pop_syllable, selection_index, shown_candidate, shuangpin_complete_and_pending,
     };
     use crate::keys::{
         KeyAction, KeyContext, classify_char, semicolon_is_code, shuangpin_selection,
         with_separator,
     };
+    use crate::learn::Learned;
     use crate::shuangpin::Shuangpin;
-    use crate::text::to_traditional;
+    use crate::text::{has_traditional_only_char, to_traditional};
     use std::collections::HashSet;
 
     #[derive(Debug, Clone, PartialEq, Eq)]
@@ -105,7 +106,32 @@ pub mod ui {
         pinyin_first: bool,
         shuangpin: Option<Shuangpin>,
     ) -> Vec<DisplayCandidate> {
-        let pinyin_first = pinyin_first || shuangpin.is_some();
+        build_candidates_with_learned(
+            input,
+            code,
+            size,
+            fuzzy,
+            traditional,
+            common_only,
+            pinyin_first,
+            shuangpin,
+            None,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn build_candidates_with_learned(
+        input: &MixedInput,
+        code: &str,
+        size: usize,
+        fuzzy: bool,
+        traditional: bool,
+        common_only: bool,
+        pinyin_first: bool,
+        shuangpin: Option<Shuangpin>,
+        learned: Option<&Learned>,
+    ) -> Vec<DisplayCandidate> {
+        let pinyin_first_effective = pinyin_first || shuangpin.is_some();
         let (complete_keys, pending) = match shuangpin {
             Some(_) => shuangpin_complete_and_pending(code),
             None => (code, None),
@@ -128,7 +154,7 @@ pub mod ui {
                 size.max(1) * crate::CANDIDATE_PAGES,
                 size.max(1),
                 fuzzy,
-                pinyin_first,
+                pinyin_first_effective,
                 common_only,
                 common_only && !traditional,
             ),
@@ -153,6 +179,42 @@ pub mod ui {
                 }
             }
         }
+        if let Some(learned) = learned {
+            let promoted = learned.promoted_words(code);
+            if !promoted.is_empty() {
+                let insert_at = items.iter().take_while(|c| c.user).count();
+                let mut offset = 0;
+                for word in promoted {
+                    if !traditional && has_traditional_only_char(&word) {
+                        continue;
+                    }
+                    if !items.iter().any(|c| c.text == word && c.rest.is_empty()) {
+                        items.insert(
+                            insert_at + offset,
+                            crate::dict::Candidate {
+                                text: word,
+                                source: Source::Pinyin,
+                                complete: true,
+                                rest: String::new(),
+                                user: false,
+                            },
+                        );
+                        offset += 1;
+                    }
+                }
+            }
+            if pinyin_first {
+                let exact_pinyin = items
+                    .iter()
+                    .take_while(|c| c.source == Source::Pinyin && c.complete)
+                    .count();
+                let (pinyin, others) = items.split_at_mut(exact_pinyin);
+                learned.reorder(code, pinyin);
+                learned.reorder(code, others);
+            } else {
+                learned.reorder(code, &mut items);
+            }
+        }
         let mut rows: Vec<DisplayCandidate> = items
             .into_iter()
             .map(|mut candidate| {
@@ -174,7 +236,7 @@ pub mod ui {
         }
         // Append quick date/time and scientific symbol candidates after exact matches (capped at 3
         // so they appear on page 1 without displacing #1), matching the draft box composer.
-        let specials = crate::special::special_candidates(code);
+        let specials = crate::special::special_candidates_for_mode(code, shuangpin);
         if !specials.is_empty() {
             let insert_at = rows
                 .iter()
@@ -216,6 +278,7 @@ pub mod ui {
         pub rows: Vec<DisplayCandidate>,
         pub size: usize,
         pub page: usize,
+        pub selected: usize,
         pub page_starts: Vec<usize>,
         pub item_spans: Vec<(i32, i32)>,
         pub prev_span: (i32, i32),
@@ -235,6 +298,7 @@ pub mod ui {
                 rows: Vec::new(),
                 size: size.max(1),
                 page: 0,
+                selected: 0,
                 page_starts: vec![0],
                 item_spans: Vec::new(),
                 prev_span: (0, 0),
@@ -263,6 +327,7 @@ pub mod ui {
                 rows,
                 size,
                 page: page.min(last),
+                selected: 0,
                 page_starts,
                 item_spans: Vec::new(),
                 prev_span: (0, 0),
@@ -278,6 +343,7 @@ pub mod ui {
             self.code.clear();
             self.rows.clear();
             self.page = 0;
+            self.selected = 0;
             self.page_starts = vec![0];
             self.item_spans.clear();
             self.prev_span = (0, 0);
@@ -364,7 +430,42 @@ pub mod ui {
                 false
             } else {
                 self.page = next;
+                self.selected = 0;
                 true
+            }
+        }
+
+        pub fn selected_index(&self) -> usize {
+            self.selected.min(self.page_items().len().saturating_sub(1))
+        }
+
+        pub fn move_selection(&mut self, forward: bool) -> bool {
+            let len = self.page_items().len();
+            if len == 0 {
+                self.selected = 0;
+                return false;
+            }
+            let cur = self.selected_index();
+            if forward {
+                if cur + 1 < len {
+                    self.selected = cur + 1;
+                    true
+                } else if self.page + 1 < self.page_count() {
+                    self.page += 1;
+                    self.selected = 0;
+                    true
+                } else {
+                    false
+                }
+            } else if cur > 0 {
+                self.selected = cur - 1;
+                true
+            } else if self.page > 0 {
+                self.page -= 1;
+                self.selected = self.page_items().len().saturating_sub(1);
+                true
+            } else {
+                false
             }
         }
 
@@ -416,6 +517,7 @@ pub mod ui {
         Finish(String),
         PickPartial { committed: String, rest: String },
         Page(bool),
+        MoveSelection(bool),
         Swallow,
         NotHandled,
     }
@@ -424,6 +526,7 @@ pub mod ui {
     pub struct InlineKey<'a> {
         pub key: usize,
         pub shift: bool,
+        pub ctrl: bool,
         pub caps_lock: bool,
         pub comma_period_paging: bool,
         pub shuangpin: Option<Shuangpin>,
@@ -439,11 +542,13 @@ pub mod ui {
         /// Dictionary for the pinyin-continues check on `'`. [`Self::wubi`]'s dictionary is used
         /// when this is None.
         pub select_input: Option<&'a MixedInput>,
-        /// `[` `]` take one character from the first candidate (on by default).
+        /// `[` `]` take one character from the highlighted candidate (on by default).
         pub bracket_char_pick: bool,
         /// Code the drawn candidate page belongs to. When it differs from the logical code, a
         /// commit re-queries the logical code instead of using that page.
         pub page_code: Option<&'a str>,
+        /// Highlighted candidate index on the current page (0-based).
+        pub selected: usize,
     }
 
     /// Arrows, Home/End, PageUp/PageDown (when not paging) and Delete: kept while composing.
@@ -465,8 +570,18 @@ pub mod ui {
         choice_at: &mut impl FnMut(usize) -> Option<(String, String)>,
         first_for: &dyn Fn(&str) -> Option<(String, String)>,
     ) -> String {
+        flush_visible_selected(code, page_code, 0, choice_at, first_for)
+    }
+
+    pub fn flush_visible_selected(
+        code: &str,
+        page_code: Option<&str>,
+        selected: usize,
+        choice_at: &mut impl FnMut(usize) -> Option<(String, String)>,
+        first_for: &dyn Fn(&str) -> Option<(String, String)>,
+    ) -> String {
         let letters = |code: &str| code.replace('\'', "").len();
-        let on_page = choice_at(0);
+        let on_page = choice_at(selected);
         let fresh = first_for(code);
         let mut out = String::new();
         let mut rest_code = code.to_owned();
@@ -613,6 +728,7 @@ pub mod ui {
                 InlineKey {
                     key,
                     shift,
+                    ctrl: false,
                     caps_lock,
                     comma_period_paging,
                     shuangpin,
@@ -622,6 +738,7 @@ pub mod ui {
                     select_input: None,
                     bracket_char_pick: false,
                     page_code: None,
+                    selected: 0,
                 },
                 choice_at,
                 &|_| None,
@@ -640,6 +757,7 @@ pub mod ui {
             let InlineKey {
                 key,
                 shift,
+                ctrl,
                 caps_lock,
                 comma_period_paging,
                 shuangpin,
@@ -649,6 +767,7 @@ pub mod ui {
                 select_input,
                 bracket_char_pick,
                 page_code,
+                selected,
             } = input;
             let Some(code) = self.code(context).map(str::to_owned) else {
                 if !(0x41..=0x5a).contains(&key) || shift || caps_lock {
@@ -658,6 +777,7 @@ pub mod ui {
                 self.active = Some((context.clone(), ch.clone()));
                 return InlineKeyOutcome::Start(ch);
             };
+            let dict_input = select_input.or(wubi.map(|(input, _)| input));
             match key {
                 0x41..=0x5a => {
                     let base = (key as u8 as char).to_ascii_lowercase();
@@ -668,8 +788,13 @@ pub mod ui {
                     };
                     match classify_letter(typed, caps_lock, true) {
                         Some(LetterAction::Raw { flush_first: true }) => {
-                            let committed =
-                                flush_visible(&code, page_code, &mut choice_at, first_for);
+                            let committed = flush_visible_selected(
+                                &code,
+                                page_code,
+                                selected,
+                                &mut choice_at,
+                                first_for,
+                            );
                             let letter = if shift ^ caps_lock {
                                 base.to_ascii_uppercase()
                             } else {
@@ -689,6 +814,21 @@ pub mod ui {
                 {
                     self.compose_letter(context, &code, ';', None, page_code, choice_at, first_for)
                 }
+                0x08 if ctrl => {
+                    let next = match dict_input {
+                        Some(input) => pop_syllable(input, &code),
+                        None => String::new(),
+                    };
+                    if next.is_empty() {
+                        self.active = None;
+                        InlineKeyOutcome::Finish(String::new())
+                    } else {
+                        self.active = Some((context.clone(), next.clone()));
+                        InlineKeyOutcome::Update(next)
+                    }
+                }
+                0x25 | 0x26 => InlineKeyOutcome::MoveSelection(false),
+                0x27 | 0x28 => InlineKeyOutcome::MoveSelection(true),
                 _ => {
                     if let Some(outcome) = self.box_key(
                         context,
@@ -697,7 +837,9 @@ pub mod ui {
                         shift,
                         comma_period_paging,
                         page_code,
+                        selected,
                         &mut choice_at,
+                        first_for,
                     ) {
                         return outcome;
                     }
@@ -708,7 +850,7 @@ pub mod ui {
                         shift,
                         shuangpin,
                         semicolon_select,
-                        select_input.or(wubi.map(|(input, _)| input)),
+                        dict_input,
                         page_code,
                         &mut choice_at,
                     ) {
@@ -721,6 +863,7 @@ pub mod ui {
                         shift,
                         bracket_char_pick,
                         page_code,
+                        selected,
                         &mut choice_at,
                     ) {
                         return outcome;
@@ -732,7 +875,13 @@ pub mod ui {
                         return InlineKeyOutcome::Page(forward);
                     }
                     if let Some(text) = typed {
-                        let committed = flush_visible(&code, page_code, &mut choice_at, first_for);
+                        let committed = flush_visible_selected(
+                            &code,
+                            page_code,
+                            selected,
+                            &mut choice_at,
+                            first_for,
+                        );
                         self.active = None;
                         return InlineKeyOutcome::Finish(committed + &text);
                     }
@@ -796,7 +945,9 @@ pub mod ui {
             shift: bool,
             comma_period_paging: bool,
             page_code: Option<&str>,
+            selected: usize,
             choice_at: &mut impl FnMut(usize) -> Option<(String, String)>,
+            first_for: &dyn Fn(&str) -> Option<(String, String)>,
         ) -> Option<InlineKeyOutcome> {
             let ch = match key {
                 0x08 => '\u{8}',
@@ -840,13 +991,13 @@ pub mod ui {
                     InlineKeyOutcome::Finish(code.to_owned())
                 }
                 KeyAction::PickFirstOrRaw => {
-                    if page_is_current(page_code, code) {
-                        if let Some((text, rest)) = choice_at(0) {
-                            self.apply_choice(context, text, rest)
-                        } else {
-                            self.active = None;
-                            InlineKeyOutcome::Finish(code.to_owned())
-                        }
+                    let picked = if page_is_current(page_code, code) {
+                        choice_at(selected).or_else(|| first_for(code))
+                    } else {
+                        first_for(code)
+                    };
+                    if let Some((text, rest)) = picked {
+                        self.apply_choice(context, text, rest)
                     } else {
                         self.active = None;
                         InlineKeyOutcome::Finish(code.to_owned())
@@ -931,6 +1082,7 @@ pub mod ui {
             shift: bool,
             bracket_char_pick: bool,
             page_code: Option<&str>,
+            selected: usize,
             choice_at: &mut impl FnMut(usize) -> Option<(String, String)>,
         ) -> Option<InlineKeyOutcome> {
             if shift || !bracket_char_pick || !page_is_current(page_code, code) {
@@ -941,7 +1093,7 @@ pub mod ui {
                 0xDD => true,
                 _ => return None,
             };
-            let (text, rest) = choice_at(0)?;
+            let (text, rest) = choice_at(selected)?;
             let ch = char_of_word(&text, last)?;
             Some(if rest.is_empty() {
                 self.active = None;
@@ -1278,6 +1430,7 @@ mod ui_tests {
         let key = |key: usize, wubi, typed: Option<&str>| InlineKey {
             key,
             shift: false,
+            ctrl: false,
             caps_lock: false,
             comma_period_paging: false,
             shuangpin: None,
@@ -1287,6 +1440,7 @@ mod ui_tests {
             select_input: None,
             bracket_char_pick: false,
             page_code: None,
+            selected: 0,
         };
         let first = |code: &str| match code {
             "ni" => Some(("你".to_owned(), String::new())),
@@ -1307,11 +1461,15 @@ mod ui_tests {
         // The whole code is committed segment by segment; letters with no candidate stay.
         assert_eq!(flush_code("nihao", &first), "你好");
         assert_eq!(flush_code("xq", &first), "xq");
-        // Arrows and Delete stay out of the host while composing; an empty number slot too.
+        // Arrows move selection and Delete stays out of the host while composing; an empty number slot too.
         logic.sync_from_composition(&ctx, "ni");
         assert!(logic.wants_with(&ctx, 0x25, false, false, None, false));
         assert_eq!(
             logic.handle_key_with(&ctx, key(0x25, None, None), |_| None, &first),
+            InlineKeyOutcome::MoveSelection(false)
+        );
+        assert_eq!(
+            logic.handle_key_with(&ctx, key(0x2E, None, None), |_| None, &first),
             InlineKeyOutcome::Swallow
         );
         assert_eq!(
@@ -1401,6 +1559,7 @@ mod ui_tests {
         let key = |wubi| InlineKey {
             key: b'G' as usize,
             shift: false,
+            ctrl: false,
             caps_lock: false,
             comma_period_paging: false,
             shuangpin: None,
@@ -1410,6 +1569,7 @@ mod ui_tests {
             select_input: None,
             bracket_char_pick: false,
             page_code: None,
+            selected: 0,
         };
         let mut composer = Composer::default();
         for ch in ['g', 'g', 'g'] {
@@ -1482,6 +1642,7 @@ mod ui_tests {
         let key = |vk| InlineKey {
             key: vk,
             shift: false,
+            ctrl: false,
             caps_lock: false,
             comma_period_paging: true,
             shuangpin: None,
@@ -1491,6 +1652,7 @@ mod ui_tests {
             select_input: None,
             bracket_char_pick: false,
             page_code: None,
+            selected: 0,
         };
         let mut logic = LogicalInline::default();
         logic.sync_from_composition(&ctx, "ni");
@@ -1544,6 +1706,7 @@ mod ui_tests {
         InlineKey {
             key: vk,
             shift: false,
+            ctrl: false,
             caps_lock: false,
             comma_period_paging: false,
             shuangpin: None,
@@ -1553,6 +1716,7 @@ mod ui_tests {
             select_input: None,
             bracket_char_pick: false,
             page_code: None,
+            selected: 0,
         }
     }
 
@@ -1896,7 +2060,7 @@ mod ui_tests {
                 |_| Some(("我".into(), String::new())),
                 &|_| Some(("你".into(), String::new())),
             ),
-            InlineKeyOutcome::Finish("ni".into())
+            InlineKeyOutcome::Finish("你".into())
         );
 
         logic.sync_from_composition(&ctx, "ni");
@@ -1911,6 +2075,76 @@ mod ui_tests {
             ),
             InlineKeyOutcome::Swallow
         );
+    }
+
+    #[test]
+    fn inline_selection_ctrl_backspace_bracket_and_learning() {
+        let pinyin = "...\n是\tshi\t100\n时\tshi\t90\n中国\tzhong guo\t100\n时间\tshi jian\t100\n";
+        let input = MixedInput::from_rime("...\n", pinyin);
+        let ctx = 1u8;
+        let mut logic = LogicalInline::default();
+
+        // Highlighted candidate is committed by Space, punctuation, and `[` `]` bracket pick.
+        logic.sync_from_composition(&ctx, "shi");
+        let choice = |idx: usize| match idx {
+            0 => Some(("是".into(), String::new())),
+            1 => Some(("时间".into(), String::new())),
+            _ => None,
+        };
+        let mut space = sample_key(0x20);
+        space.page_code = Some("shi");
+        space.selected = 1;
+        assert_eq!(
+            logic.handle_key_with(&ctx, space, choice, &|_| None),
+            InlineKeyOutcome::Finish("时间".into())
+        );
+
+        logic.sync_from_composition(&ctx, "shi");
+        let mut punct = sample_key(0xBC);
+        punct.page_code = Some("shi");
+        punct.selected = 1;
+        punct.typed = Some("，".into());
+        assert_eq!(
+            logic.handle_key_with(&ctx, punct, choice, &|_| None),
+            InlineKeyOutcome::Finish("时间，".into())
+        );
+
+        logic.sync_from_composition(&ctx, "shi");
+        let mut bracket = sample_key(0xDD);
+        bracket.page_code = Some("shi");
+        bracket.selected = 1;
+        bracket.bracket_char_pick = true;
+        assert_eq!(
+            logic.handle_key_with(&ctx, bracket, choice, &|_| None),
+            InlineKeyOutcome::Finish("间".into())
+        );
+
+        // Ctrl+Backspace pops the last pinyin syllable.
+        logic.sync_from_composition(&ctx, "zhongguo");
+        let mut ctrl_bs = sample_key(0x08);
+        ctrl_bs.ctrl = true;
+        ctrl_bs.select_input = Some(&input);
+        assert_eq!(
+            logic.handle_key_with(&ctx, ctrl_bs, |_| None, &|_| None),
+            InlineKeyOutcome::Update("zhong".into())
+        );
+
+        // Learning reorders in-document candidates too.
+        let mut learned = crate::Learned::default();
+        learned.record("shi", "时");
+        learned.record("shi", "时");
+        let rows = build_candidates_with_learned(
+            &input,
+            "shi",
+            5,
+            false,
+            false,
+            false,
+            true,
+            None,
+            Some(&learned),
+        );
+        assert_eq!(rows[0].text, "时");
     }
 
     #[test]
