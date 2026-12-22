@@ -144,6 +144,7 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
             {
                 log("翻译模式：此宿主不能打开草稿框，改在文档内组字");
             }
+            self.inline.note_privacy(self.known_private(context));
             let typed = self
                 .inline
                 .active()

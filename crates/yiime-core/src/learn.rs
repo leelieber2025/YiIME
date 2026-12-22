@@ -84,7 +84,7 @@ fn is_ascii_code(code: &str) -> bool {
 pub struct Learned {
     stats: HashMap<String, HashMap<String, Stat>>,
     path: Option<PathBuf>,
-    sealer: Box<dyn Sealer>,
+    sealer: Box<dyn Sealer + Send>,
     /// Number of `(code, word)` pairs in `stats`.
     count: usize,
     migrated_legacy: bool,
@@ -129,7 +129,7 @@ impl std::fmt::Debug for Learned {
 impl Learned {
     /// Reads the encrypted table at `path` (empty if missing or unreadable), migrating a legacy
     /// `learned.txt` next to it. `None` keeps records in memory only.
-    pub fn load(path: Option<PathBuf>, sealer: Box<dyn Sealer>) -> Self {
+    pub fn load(path: Option<PathBuf>, sealer: Box<dyn Sealer + Send>) -> Self {
         let mut learned = Self {
             stats: HashMap::new(),
             path,
@@ -632,6 +632,12 @@ mod tests {
 
     fn texts(list: &[Candidate]) -> Vec<&str> {
         list.iter().map(|c| c.text.as_str()).collect()
+    }
+
+    #[test]
+    fn learned_table_is_send() {
+        fn assert_send<T: Send>() {}
+        assert_send::<Learned>();
     }
 
     #[test]

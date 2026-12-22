@@ -174,10 +174,8 @@ fn parse_windows_proxy(server: &str, scheme: &str) -> Option<String> {
             (scheme, v)
         } else if let Some(v) = find("https").or_else(|| find("http")) {
             ("http", v)
-        } else if let Some(v) = find("socks") {
-            ("socks5", v)
         } else {
-            return None;
+            ("socks5", find("socks")?)
         }
     } else {
         ("http", server)

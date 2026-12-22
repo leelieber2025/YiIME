@@ -65,7 +65,7 @@ use windows_sys::Win32::System::Threading::{
     PROCESS_TERMINATE, QueryFullProcessImageNameW, TerminateProcess,
 };
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-    GetFocus, GetKeyState, GetKeyboardLayout, GetKeyboardState, ToUnicodeEx, VK_CAPITAL,
+    GetFocus, GetKeyState, GetKeyboardLayout, GetKeyboardState, ToUnicodeEx, VK_BACK, VK_CAPITAL,
     VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN, VK_SHIFT,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
@@ -1508,10 +1508,19 @@ impl TextService {
             self.buffering() && self.context.borrow().as_ref() == Some(context)
         });
         if draft_in_password {
+            self.sync_inline_privacy();
             self.drop_stale_session("输入框是密码框");
             return;
         }
+        self.sync_inline_privacy();
         self.notify_privacy();
+    }
+    /// In-document learning follows the composition's field. Unknown scope counts as ordinary,
+    /// the same as known_private.
+    fn sync_inline_privacy(&self) {
+        let context = self.inline.context();
+        let private = context.is_some_and(|context| self.known_private(&context));
+        self.inline.note_privacy(private);
     }
     /// The field turned out to be a password field while a composition is running there: commit
     /// the letters as typed before the key that found it goes to the application.
@@ -1586,15 +1595,20 @@ impl TextService {
                 self.inline.cancel(self.client_id.get());
             }
             let active = self.inline.active();
+            let ctrl = modifier(VK_CONTROL);
+            let menu = modifier(VK_MENU);
+            let win = modifier(VK_LWIN) || modifier(VK_RWIN);
+            // Ctrl+Backspace deletes the last syllable inside a composition. Other Ctrl, Alt
+            // and Win chords stay with the application.
+            let syllable_backspace =
+                active && ctrl && !menu && !win && !modifier(VK_SHIFT) && key == VK_BACK as usize;
             return !Self::disabled(context)
                 && self.keyboard_open()
                 && !self.es_password()
                 // While composing, keep the key so OnKeyDown can commit the letters first.
                 && (active || !self.password_field(context))
                 && (active || !caps_lock())
-                && ![VK_CONTROL, VK_MENU, VK_LWIN, VK_RWIN]
-                    .into_iter()
-                    .any(modifier)
+                && (syllable_backspace || (!ctrl && !menu && !win))
                 && (active || !modifier(VK_SHIFT))
                 && self
                     .inline
@@ -2922,6 +2936,7 @@ impl ITfTextInputProcessor_Impl for TextService_Impl {
                 }
             }
             self.scope_cache.borrow_mut().take();
+            self.inline.note_privacy(false);
             self.tested_key.borrow_mut().take();
             self.inline.deactivate(self.client_id.get());
             self.clear_held();
@@ -2987,6 +3002,7 @@ impl ITfThreadMgrEventSink_Impl for TextService_Impl {
             }
             self.notify_focus_moved();
             self.scope_cache.borrow_mut().take();
+            self.inline.note_privacy(false);
             self.tested_key.borrow_mut().take();
             self.sync_plain_mode();
             if let Some(document) = document.as_ref()

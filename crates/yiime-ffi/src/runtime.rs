@@ -27,7 +27,8 @@ static INIT: Mutex<InitPaths> = Mutex::new(InitPaths {
 });
 
 /// Process-wide dictionaries. Built once, then user words may be swapped in place.
-/// Learning stays thread-local: [`Learned`] holds a `dyn Sealer` that is not `Send`.
+/// Learning stays thread-local so two input threads do not share one in-memory table
+/// (they would race on `learned.dat`). [`Learned`] itself is `Send`.
 pub(crate) struct Runtime {
     pub input: MixedInput,
     user_words: Mutex<UserWordsReloader>,

@@ -638,6 +638,8 @@ struct CandidateUi {
     /// Last GetTextExt on the composition range succeeded. Grok Bot / Firefox often fail, and
     /// a different selection GetTextExt can return a misleading rectangle.
     last_ext_ok: Rc<Cell<bool>>,
+    /// Password, PIN, or IS_PRIVATE (a browser private window). Learning stays off.
+    private_field: Rc<Cell<bool>>,
 }
 
 #[implement(ITfEditSession)]
@@ -1382,6 +1384,14 @@ impl CandidateUi {
             place(window, position);
         }
     }
+    fn repaint(&self) {
+        self.refresh_element();
+        let window = self.window.get();
+        if window.is_null() || unsafe { IsWindow(window) } == 0 {
+            return;
+        }
+        unsafe { InvalidateRect(window, std::ptr::null(), 1) };
+    }
     fn page_choice(&self, index: usize) -> Option<(String, String)> {
         self.view.borrow().choice(index)
     }
@@ -1431,8 +1441,10 @@ impl CandidateUi {
                 ok
             }
             InlineKeyOutcome::Update(code) => self.edit(context, client_id, Action::Update(code)),
-            InlineKeyOutcome::Finish(text) => self.edit(context, client_id, Action::Finish(text)),
-            InlineKeyOutcome::PickPartial { committed, rest } => {
+            InlineKeyOutcome::Finish { text, .. } => {
+                self.edit(context, client_id, Action::Finish(text))
+            }
+            InlineKeyOutcome::PickPartial { committed, rest, .. } => {
                 self.edit(context, client_id, Action::PickPartial { committed, rest })
             }
             InlineKeyOutcome::Page(forward) => self.turn_page(forward),
@@ -1446,38 +1458,30 @@ impl CandidateUi {
         let Some(context) = context else {
             return;
         };
-        let prev_code = self
-            .logical
-            .borrow()
-            .code(&context)
-            .unwrap_or("")
-            .to_owned();
         let choice = self.page_choice(index);
         let outcome = self.logical.borrow_mut().pick_choice(&context, choice);
         if let Some(outcome) = outcome {
-            self.record_outcome(&prev_code, &outcome, false);
+            self.record_outcome(&outcome);
             let _ = self.dispatch_outcome(&context, client_id, outcome);
         }
     }
-    fn record_outcome(&self, prev_code: &str, outcome: &InlineKeyOutcome, had_typed: bool) {
-        match outcome {
-            InlineKeyOutcome::Finish(text) => {
-                if had_typed || text.is_empty() || text == prev_code {
-                    break_inline_phrase();
-                } else if !option(Flag::Traditional) {
-                    remember_inline_pick(prev_code, text);
-                }
+    fn record_outcome(&self, outcome: &InlineKeyOutcome) {
+        use yiime_core::inline_ui::{InlineLearn, inline_learn};
+        // A private field (password, PIN, or a browser private window) is not learned, and it
+        // must not join the words typed before and after it into one phrase.
+        if self.private_field.get() {
+            if matches!(
+                outcome,
+                InlineKeyOutcome::Finish { .. } | InlineKeyOutcome::PickPartial { .. }
+            ) {
+                break_inline_phrase();
             }
-            InlineKeyOutcome::PickPartial { committed, rest } => {
-                if !committed.is_empty() && !option(Flag::Traditional) {
-                    let letters = prev_code.replace('\'', "");
-                    let consumed = &letters[..letters.len().saturating_sub(rest.len())];
-                    if !consumed.is_empty() {
-                        remember_inline_pick(consumed, committed);
-                    }
-                }
-            }
-            _ => {}
+            return;
+        }
+        match inline_learn(outcome, option(Flag::Traditional)) {
+            InlineLearn::Record { code, word } => remember_inline_pick(&code, &word),
+            InlineLearn::Break => break_inline_phrase(),
+            InlineLearn::Ignore => {}
         }
     }
     fn advise_layout(&self, context: &ITfContext, client_id: u32) {
@@ -1536,6 +1540,7 @@ impl InlineInput {
                 view: Rc::new(RefCell::new(CandidateView::empty(page_len()))),
                 last_caret: Rc::new(Cell::new(None)),
                 last_ext_ok: Rc::new(Cell::new(false)),
+                private_field: Rc::new(Cell::new(false)),
             },
         }
     }
@@ -1551,6 +1556,13 @@ impl InlineInput {
     /// Whether the last composition-range GetTextExt succeeded (same source as the candidate bar).
     pub(super) fn last_ext_ok(&self) -> bool {
         self.ui.last_ext_ok.get()
+    }
+    pub(super) fn context(&self) -> Option<ITfContext> {
+        self.ui.logical.borrow().context().cloned()
+    }
+    /// Password, PIN, or IS_PRIVATE. In-document learning does not record those fields.
+    pub(super) fn note_privacy(&self, private: bool) {
+        self.ui.private_field.set(private);
     }
     pub(super) fn same_context(&self, context: &ITfContext) -> bool {
         self.ui.logical.borrow().same_context(context)
@@ -1612,14 +1624,6 @@ impl InlineInput {
                 .next()
                 .map(|row| (row.text, row.rest))
         };
-        let prev_code = self
-            .ui
-            .logical
-            .borrow()
-            .code(context)
-            .unwrap_or("")
-            .to_owned();
-        let had_typed = typed.is_some() || key == 0x0d || key == 0x1b;
         let (page_code, selected) = {
             let view = self.ui.view.borrow();
             (view.code.clone(), view.selected_index())
@@ -1644,7 +1648,7 @@ impl InlineInput {
             |idx| self.ui.page_choice(idx),
             &first_for,
         );
-        self.ui.record_outcome(&prev_code, &outcome, had_typed);
+        self.ui.record_outcome(&outcome);
         self.ui.dispatch_outcome(context, client_id, outcome)
     }
     /// Shift tap while composing: commit the letters as typed (English), as Microsoft Pinyin and

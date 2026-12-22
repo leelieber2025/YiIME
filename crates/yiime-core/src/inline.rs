@@ -514,12 +514,83 @@ pub mod ui {
     pub enum InlineKeyOutcome {
         Start(String),
         Update(String),
-        Finish(String),
-        PickPartial { committed: String, rest: String },
+        /// Commit `text` and end the composition.
+        ///
+        /// `learned` is the code this candidate actually consumed. `None` is not a pick:
+        /// punctuation, a raw commit, a cleared composition, a shifted letter, or one character
+        /// taken with `[` `]`.
+        Finish {
+            text: String,
+            learned: Option<String>,
+        },
+        /// Commit `committed` and keep composing `rest`.
+        ///
+        /// `learned` is the code `committed` consumed. Empty when this is not a dictionary pick
+        /// (a `[` `]` character, or a rest longer than the code).
+        PickPartial {
+            committed: String,
+            rest: String,
+            learned: String,
+        },
         Page(bool),
         MoveSelection(bool),
         Swallow,
         NotHandled,
+    }
+
+    /// What in-document learning should do with one key outcome. Traditional mode records
+    /// nothing. A private field is the caller's concern: it breaks the phrase and does not record.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum InlineLearn {
+        Record { code: String, word: String },
+        Break,
+        Ignore,
+    }
+
+    pub fn inline_learn(outcome: &InlineKeyOutcome, traditional: bool) -> InlineLearn {
+        match outcome {
+            InlineKeyOutcome::Finish { text, learned } => {
+                if text.is_empty() {
+                    return InlineLearn::Break;
+                }
+                match learned {
+                    Some(code) if !traditional && !code.is_empty() => InlineLearn::Record {
+                        code: code.clone(),
+                        word: text.clone(),
+                    },
+                    Some(_) => InlineLearn::Ignore,
+                    None => InlineLearn::Break,
+                }
+            }
+            InlineKeyOutcome::PickPartial {
+                committed, learned, ..
+            } => {
+                if committed.is_empty() || learned.is_empty() {
+                    InlineLearn::Break
+                } else if traditional {
+                    InlineLearn::Ignore
+                } else {
+                    InlineLearn::Record {
+                        code: learned.clone(),
+                        word: committed.clone(),
+                    }
+                }
+            }
+            _ => InlineLearn::Ignore,
+        }
+    }
+
+    /// Code a candidate consumed. An empty `rest` keeps `code` (apostrophes included). Otherwise
+    /// the leading letters, apostrophes dropped, that are not part of `rest` — the same split the
+    /// draft box stores on [`crate::Pick::code`].
+    pub fn consumed_code(code: &str, rest: &str) -> String {
+        if rest.is_empty() {
+            code.to_owned()
+        } else {
+            let letters = code.replace('\'', "");
+            let keep = letters.len().saturating_sub(rest.len());
+            letters[..keep].to_owned()
+        }
     }
 
     /// One key for [`LogicalInline::handle_key_with`].
@@ -801,7 +872,10 @@ pub mod ui {
                                 base
                             };
                             self.active = None;
-                            InlineKeyOutcome::Finish(format!("{committed}{letter}"))
+                            InlineKeyOutcome::Finish {
+                                text: format!("{committed}{letter}"),
+                                learned: None,
+                            }
                         }
                         Some(LetterAction::Compose(c)) => self.compose_letter(
                             context, &code, c, wubi, page_code, choice_at, first_for,
@@ -821,7 +895,10 @@ pub mod ui {
                     };
                     if next.is_empty() {
                         self.active = None;
-                        InlineKeyOutcome::Finish(String::new())
+                        InlineKeyOutcome::Finish {
+                            text: String::new(),
+                            learned: None,
+                        }
                     } else {
                         self.active = Some((context.clone(), next.clone()));
                         InlineKeyOutcome::Update(next)
@@ -883,7 +960,10 @@ pub mod ui {
                             first_for,
                         );
                         self.active = None;
-                        return InlineKeyOutcome::Finish(committed + &text);
+                        return InlineKeyOutcome::Finish {
+                            text: committed + &text,
+                            learned: None,
+                        };
                     }
                     if is_navigation(key) {
                         return InlineKeyOutcome::Swallow;
@@ -912,16 +992,27 @@ pub mod ui {
                 return InlineKeyOutcome::Swallow;
             }
             let mut committed = String::new();
+            let mut learned_prefix = String::new();
             if edit.fifth && wubi.is_some_and(|(input, _)| input.wubi_count(code) > 0) {
                 let on_page = choice_at(0);
                 let fresh = first_for(code);
-                if let Some((text, _)) = shown_candidate(page_code, code, on_page, fresh) {
+                if let Some((text, rest)) = shown_candidate(page_code, code, on_page, fresh) {
+                    learned_prefix = consumed_code(code, &rest);
                     committed = text;
                 }
             }
-            if let Some((text, _)) = edit.auto.then(|| first_for(&edit.code)).flatten() {
+            if let Some((text, rest)) = edit.auto.then(|| first_for(&edit.code)).flatten() {
                 self.active = None;
-                return InlineKeyOutcome::Finish(committed + &text);
+                // A fifth letter leaves a one-letter code, which cannot also be a unique
+                // four-letter code, so the two commits do not land in one string.
+                let learned = committed
+                    .is_empty()
+                    .then(|| consumed_code(&edit.code, &rest))
+                    .filter(|code| !code.is_empty());
+                return InlineKeyOutcome::Finish {
+                    text: committed + &text,
+                    learned,
+                };
             }
             self.active = Some((context.clone(), edit.code.clone()));
             if committed.is_empty() {
@@ -930,6 +1021,7 @@ pub mod ui {
                 InlineKeyOutcome::PickPartial {
                     committed,
                     rest: edit.code,
+                    learned: learned_prefix,
                 }
             }
         }
@@ -976,7 +1068,10 @@ pub mod ui {
                     next.pop();
                     if next.is_empty() {
                         self.active = None;
-                        InlineKeyOutcome::Finish(String::new())
+                        InlineKeyOutcome::Finish {
+                            text: String::new(),
+                            learned: None,
+                        }
                     } else {
                         self.active = Some((context.clone(), next.clone()));
                         InlineKeyOutcome::Update(next)
@@ -984,11 +1079,17 @@ pub mod ui {
                 }
                 KeyAction::ClearCode => {
                     self.active = None;
-                    InlineKeyOutcome::Finish(String::new())
+                    InlineKeyOutcome::Finish {
+                        text: String::new(),
+                        learned: None,
+                    }
                 }
                 KeyAction::CommitRaw => {
                     self.active = None;
-                    InlineKeyOutcome::Finish(code.to_owned())
+                    InlineKeyOutcome::Finish {
+                        text: code.to_owned(),
+                        learned: None,
+                    }
                 }
                 KeyAction::PickFirstOrRaw => {
                     let picked = if page_is_current(page_code, code) {
@@ -1000,7 +1101,10 @@ pub mod ui {
                         self.apply_choice(context, text, rest)
                     } else {
                         self.active = None;
-                        InlineKeyOutcome::Finish(code.to_owned())
+                        InlineKeyOutcome::Finish {
+                            text: code.to_owned(),
+                            learned: None,
+                        }
                     }
                 }
                 KeyAction::Pick(index) => {
@@ -1097,12 +1201,16 @@ pub mod ui {
             let ch = char_of_word(&text, last)?;
             Some(if rest.is_empty() {
                 self.active = None;
-                InlineKeyOutcome::Finish(ch)
+                InlineKeyOutcome::Finish {
+                    text: ch,
+                    learned: None,
+                }
             } else {
                 self.active = Some((context.clone(), rest.clone()));
                 InlineKeyOutcome::PickPartial {
                     committed: ch,
                     rest,
+                    learned: String::new(),
                 }
             })
         }
@@ -1123,14 +1231,22 @@ pub mod ui {
         }
 
         fn apply_choice(&mut self, context: &C, text: String, rest: String) -> InlineKeyOutcome {
+            let learned = self
+                .code(context)
+                .map(|code| consumed_code(code, &rest))
+                .unwrap_or_default();
             if rest.is_empty() {
                 self.active = None;
-                InlineKeyOutcome::Finish(text)
+                InlineKeyOutcome::Finish {
+                    text,
+                    learned: (!learned.is_empty()).then_some(learned),
+                }
             } else {
                 self.active = Some((context.clone(), rest.clone()));
                 InlineKeyOutcome::PickPartial {
                     committed: text,
                     rest,
+                    learned,
                 }
             }
         }
@@ -1304,6 +1420,28 @@ mod ui_tests {
     use super::ui::*;
     use crate::{LetterRules, MixedInput, Shuangpin};
 
+    fn finish(text: &str) -> InlineKeyOutcome {
+        InlineKeyOutcome::Finish {
+            text: text.into(),
+            learned: None,
+        }
+    }
+
+    fn picked(text: &str, code: &str) -> InlineKeyOutcome {
+        InlineKeyOutcome::Finish {
+            text: text.into(),
+            learned: Some(code.into()),
+        }
+    }
+
+    fn partial(committed: &str, rest: &str, learned: &str) -> InlineKeyOutcome {
+        InlineKeyOutcome::PickPartial {
+            committed: committed.into(),
+            rest: rest.into(),
+            learned: learned.into(),
+        }
+    }
+
     #[test]
     fn build_candidates_handles_shuangpin_odd_key_partial_and_traditional_dedup() {
         let pinyin = "...\n中国\tzhong guo\t100\n人\tren\t90\n头发\ttou fa\t80\n頭髮\ttou fa\t70\n";
@@ -1352,7 +1490,7 @@ mod ui_tests {
                 "你".into(),
                 String::new()
             ))),
-            InlineKeyOutcome::Finish("nih".into())
+            finish("nih")
         );
         assert!(!logic.active());
 
@@ -1366,17 +1504,14 @@ mod ui_tests {
                 "西".into(),
                 "an".into()
             ))),
-            InlineKeyOutcome::PickPartial {
-                committed: "西".into(),
-                rest: "an".into(),
-            }
+            partial("西", "an", "")
         );
         assert_eq!(logic.code(&ctx), Some("an"));
 
         // Shift+letter flushes pending code + uppercase letter once.
         assert_eq!(
             logic.handle_key(&ctx, b'A' as usize, true, false, true, None, |_| None),
-            InlineKeyOutcome::Finish("anA".into())
+            finish("anA")
         );
         assert!(!logic.active());
 
@@ -1455,7 +1590,7 @@ mod ui_tests {
         assert!(logic.wants_with(&ctx, 0xBC, false, false, None, true));
         assert_eq!(
             logic.handle_key_with(&ctx, key(0xBC, None, Some("，")), |_| None, &first),
-            InlineKeyOutcome::Finish("你，".into())
+            finish("你，")
         );
         assert!(!logic.active());
         // The whole code is committed segment by segment; letters with no candidate stay.
@@ -1496,7 +1631,7 @@ mod ui_tests {
                 |_| None,
                 &first
             ),
-            InlineKeyOutcome::Finish("王".into())
+            picked("王", "gggg")
         );
         logic.sync_from_composition(&ctx, "aaaa");
         assert_eq!(
@@ -1506,10 +1641,7 @@ mod ui_tests {
                 |_| Some(("工".into(), String::new())),
                 &first
             ),
-            InlineKeyOutcome::PickPartial {
-                committed: "工".into(),
-                rest: "g".into(),
-            }
+            partial("工", "g", "aaaa")
         );
         // Rules off (the settings): four letters keep composing.
         logic.sync_from_composition(&ctx, "ggg");
@@ -1586,7 +1718,8 @@ mod ui_tests {
         assert_eq!(picks.len(), 1);
         assert_eq!(picks[0].text, "王");
         assert!(composer.code.is_empty());
-        assert_eq!(outcome, InlineKeyOutcome::Finish("王".into()));
+        assert_eq!(outcome, picked("王", "gggg"));
+        assert_eq!(picks[0].code, "gggg");
         assert!(!logic.active());
 
         let mut composer = Composer::default();
@@ -1610,13 +1743,8 @@ mod ui_tests {
         assert_eq!(picks.len(), 1);
         assert_eq!(picks[0].text, "工");
         assert_eq!(composer.code, "g");
-        assert_eq!(
-            outcome,
-            InlineKeyOutcome::PickPartial {
-                committed: "工".into(),
-                rest: "g".into(),
-            }
-        );
+        assert_eq!(outcome, partial("工", "g", "aaaa"));
+        assert_eq!(picks[0].code, "aaaa");
 
         let off = LetterRules {
             push_fifth: false,
@@ -1663,22 +1791,25 @@ mod ui_tests {
                 |_| Some(("你".into(), String::new())),
                 &|_| None
             ),
-            InlineKeyOutcome::Finish("你".into())
+            picked("你", "ni")
         );
         logic.sync_from_composition(&ctx, "ni");
         assert_eq!(
             logic.handle_key_with(&ctx, key(0x20), |_| None, &|_| None),
-            InlineKeyOutcome::Finish("ni".into())
+            finish("ni")
         );
         logic.sync_from_composition(&ctx, "ni");
         assert_eq!(
             logic.handle_key_with(&ctx, key(0x0d), |_| None, &|_| None),
-            InlineKeyOutcome::Finish("ni".into())
+            finish("ni")
         );
         logic.sync_from_composition(&ctx, "ni");
         assert_eq!(
             logic.handle_key_with(&ctx, key(0x1b), |_| None, &|_| None),
-            InlineKeyOutcome::Finish(String::new())
+            InlineKeyOutcome::Finish {
+                text: String::new(),
+                learned: None,
+            }
         );
         logic.sync_from_composition(&ctx, "ni");
         assert_eq!(
@@ -1698,7 +1829,7 @@ mod ui_tests {
                 |index| (index == 1).then_some(("好".into(), String::new())),
                 &|_| None
             ),
-            InlineKeyOutcome::Finish("好".into())
+            picked("好", "ni")
         );
     }
 
@@ -1755,7 +1886,7 @@ mod ui_tests {
                 |index| (index == 1).then_some(("工".into(), String::new())),
                 &|_| None
             ),
-            InlineKeyOutcome::Finish("工".into())
+            picked("工", "ggg")
         );
 
         logic.sync_from_composition(&ctx, "b");
@@ -1786,7 +1917,7 @@ mod ui_tests {
         };
         assert_eq!(
             logic.handle_key_with(&ctx, key, |_| Some(("西安".into(), String::new())), &first),
-            InlineKeyOutcome::Finish("西安！".into())
+            finish("西安！")
         );
 
         logic.sync_from_composition(&ctx, "xian");
@@ -1796,7 +1927,7 @@ mod ui_tests {
         key.page_code = Some("xian");
         assert_eq!(
             logic.handle_key_with(&ctx, key, |_| Some(("西".into(), "an".into())), &first),
-            InlineKeyOutcome::Finish("西安！".into())
+            finish("西安！")
         );
     }
 
@@ -1824,10 +1955,7 @@ mod ui_tests {
         key.page_code = Some("ggg");
         assert_eq!(
             logic.handle_key_with(&ctx, key, |_| Some(("工".into(), String::new())), &fresh),
-            InlineKeyOutcome::PickPartial {
-                committed: "王".into(),
-                rest: "g".into(),
-            }
+            partial("王", "g", "gggg")
         );
         assert_eq!(logic.code(&ctx), Some("g"));
 
@@ -1838,10 +1966,7 @@ mod ui_tests {
         key.page_code = Some("gggg");
         assert_eq!(
             logic.handle_key_with(&ctx, key, |_| None, &fresh),
-            InlineKeyOutcome::PickPartial {
-                committed: "王".into(),
-                rest: "g".into(),
-            }
+            partial("王", "g", "gggg")
         );
 
         // A page that really is the four-letter code keeps its highlighted candidate.
@@ -1851,10 +1976,7 @@ mod ui_tests {
         key.page_code = Some("aaaa");
         assert_eq!(
             logic.handle_key_with(&ctx, key, |_| Some(("式".into(), String::new())), &fresh),
-            InlineKeyOutcome::PickPartial {
-                committed: "式".into(),
-                rest: "g".into(),
-            }
+            partial("式", "g", "aaaa")
         );
     }
 
@@ -1873,7 +1995,7 @@ mod ui_tests {
                 |_| Some(("你好".into(), String::new())),
                 &|_| None
             ),
-            InlineKeyOutcome::Finish("好".into())
+            finish("好")
         );
 
         logic.sync_from_composition(&ctx, "ni");
@@ -1887,7 +2009,7 @@ mod ui_tests {
                 |_| Some(("你".into(), String::new())),
                 &|code: &str| (code == "ni").then_some(("你".into(), String::new()))
             ),
-            InlineKeyOutcome::Finish("你】".into())
+            finish("你】")
         );
 
         logic.sync_from_composition(&ctx, "nihao");
@@ -1901,7 +2023,7 @@ mod ui_tests {
                 |_| Some(("你好".into(), String::new())),
                 &|code: &str| (code == "nihao").then_some(("你好".into(), String::new()))
             ),
-            InlineKeyOutcome::Finish("你好】".into())
+            finish("你好】")
         );
     }
 
@@ -1921,7 +2043,7 @@ mod ui_tests {
             logic.handle_key_with(&ctx, key, |_| Some(("你".into(), String::new())), &|_| {
                 Some(("你".into(), String::new()))
             }),
-            InlineKeyOutcome::Finish("你\"".into())
+            finish("你\"")
         );
         assert!(!logic.active());
     }
@@ -2030,7 +2152,7 @@ mod ui_tests {
             logic.handle_key_with(&ctx, key, |_| Some(("你".into(), String::new())), &|code| {
                 (code == "an").then_some(("你".into(), String::new()))
             },),
-            InlineKeyOutcome::Finish("你A".into())
+            finish("你A")
         );
         assert!(!logic.active());
 
@@ -2042,7 +2164,7 @@ mod ui_tests {
             logic.handle_key_with(&ctx, caps, |_| Some(("你".into(), String::new())), &|_| {
                 Some(("你".into(), String::new()))
             },),
-            InlineKeyOutcome::Finish("你A".into())
+            finish("你A")
         );
     }
 
@@ -2060,7 +2182,7 @@ mod ui_tests {
                 |_| Some(("我".into(), String::new())),
                 &|_| Some(("你".into(), String::new())),
             ),
-            InlineKeyOutcome::Finish("你".into())
+            picked("你", "ni")
         );
 
         logic.sync_from_composition(&ctx, "ni");
@@ -2096,7 +2218,7 @@ mod ui_tests {
         space.selected = 1;
         assert_eq!(
             logic.handle_key_with(&ctx, space, choice, &|_| None),
-            InlineKeyOutcome::Finish("时间".into())
+            picked("时间", "shi")
         );
 
         logic.sync_from_composition(&ctx, "shi");
@@ -2106,7 +2228,7 @@ mod ui_tests {
         punct.typed = Some("，".into());
         assert_eq!(
             logic.handle_key_with(&ctx, punct, choice, &|_| None),
-            InlineKeyOutcome::Finish("时间，".into())
+            finish("时间，")
         );
 
         logic.sync_from_composition(&ctx, "shi");
@@ -2116,7 +2238,7 @@ mod ui_tests {
         bracket.bracket_char_pick = true;
         assert_eq!(
             logic.handle_key_with(&ctx, bracket, choice, &|_| None),
-            InlineKeyOutcome::Finish("间".into())
+            finish("间")
         );
 
         // Ctrl+Backspace pops the last pinyin syllable.
@@ -2145,6 +2267,88 @@ mod ui_tests {
             Some(&learned),
         );
         assert_eq!(rows[0].text, "时");
+    }
+
+    #[test]
+    fn learning_uses_the_code_the_key_consumed() {
+        assert_eq!(consumed_code("wqvb", ""), "wqvb");
+        assert_eq!(consumed_code("zhong'guo", ""), "zhong'guo");
+        assert_eq!(consumed_code("zhong'guo", "guo"), "zhong");
+
+        let ctx = 1u8;
+        let mut logic = LogicalInline::default();
+        logic.sync_from_composition(&ctx, "ni");
+        let mut space = sample_key(0x20);
+        space.typed = Some(" ".into());
+        let outcome = logic.handle_key_with(
+            &ctx,
+            space,
+            |_| Some(("你".into(), String::new())),
+            &|_| None,
+        );
+        assert_eq!(
+            inline_learn(&outcome, false),
+            InlineLearn::Record {
+                code: "ni".into(),
+                word: "你".into(),
+            }
+        );
+        assert_eq!(inline_learn(&outcome, true), InlineLearn::Ignore);
+
+        logic.sync_from_composition(&ctx, "ni");
+        let mut punct = sample_key(0xBC);
+        punct.typed = Some("，".into());
+        let outcome = logic.handle_key_with(
+            &ctx,
+            punct,
+            |_| Some(("你".into(), String::new())),
+            &|_| Some(("你".into(), String::new())),
+        );
+        assert_eq!(inline_learn(&outcome, false), InlineLearn::Break);
+
+        let input = MixedInput::from_rime("...\n王\tgggg\t100\n你好\twqvb\t100\n", "...\n");
+        let rules = LetterRules {
+            push_fifth: true,
+            auto_commit4: true,
+        };
+        let lookup = |code: &str| {
+            input
+                .candidates(code, 1)
+                .into_iter()
+                .next()
+                .map(|row| (row.text, row.rest))
+        };
+        logic.sync_from_composition(&ctx, "ggg");
+        let mut fourth = sample_key(b'G' as usize);
+        fourth.wubi = Some((&input, rules));
+        fourth.typed = Some("g".into());
+        let outcome = logic.handle_key_with(&ctx, fourth, |_| None, &lookup);
+        assert_eq!(
+            inline_learn(&outcome, false),
+            InlineLearn::Record {
+                code: "gggg".into(),
+                word: "王".into(),
+            }
+        );
+
+        logic.sync_from_composition(&ctx, "wqvb");
+        let mut fifth = sample_key(b'G' as usize);
+        fifth.wubi = Some((&input, rules));
+        fifth.typed = Some("g".into());
+        let outcome = logic.handle_key_with(
+            &ctx,
+            fifth,
+            |_| Some(("你好".into(), String::new())),
+            &lookup,
+        );
+        assert_eq!(
+            inline_learn(&outcome, false),
+            InlineLearn::Record {
+                code: "wqvb".into(),
+                word: "你好".into(),
+            }
+        );
+        assert_eq!(logic.code(&ctx), Some("g"));
     }
 
     #[test]
