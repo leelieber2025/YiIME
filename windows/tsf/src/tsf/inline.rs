@@ -1444,9 +1444,9 @@ impl CandidateUi {
             InlineKeyOutcome::Finish { text, .. } => {
                 self.edit(context, client_id, Action::Finish(text))
             }
-            InlineKeyOutcome::PickPartial { committed, rest, .. } => {
-                self.edit(context, client_id, Action::PickPartial { committed, rest })
-            }
+            InlineKeyOutcome::PickPartial {
+                committed, rest, ..
+            } => self.edit(context, client_id, Action::PickPartial { committed, rest }),
             InlineKeyOutcome::Page(forward) => self.turn_page(forward),
             InlineKeyOutcome::MoveSelection(forward) => self.move_selection(forward),
             InlineKeyOutcome::Swallow => true,

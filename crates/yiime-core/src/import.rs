@@ -71,6 +71,18 @@ fn pinyin_syllables(spelling: &str) -> String {
         .join(" ")
 }
 
+/// A `#` starts a comment only at the beginning of a line or after ASCII whitespace.
+/// `C#` keeps the hash; `中国 zhongguo # imported` still sees the comment.
+pub(crate) fn split_hash_comment(line: &str) -> (&str, Option<&str>) {
+    let bytes = line.as_bytes();
+    for (i, &byte) in bytes.iter().enumerate() {
+        if byte == b'#' && (i == 0 || bytes[i - 1].is_ascii_whitespace()) {
+            return (&line[..i], Some(&line[i + 1..]));
+        }
+    }
+    (line, None)
+}
+
 /// Words from a text export: per line, one Chinese word and its pinyin (in either order,
 /// separated by spaces, tabs or `,`); counts and comments are ignored, lines without both are
 /// skipped. A UTF-16 export (as Sogou writes) must be decoded first, see [`decode_text`].
@@ -83,8 +95,9 @@ pub fn parse_text_export_report(text: &str) -> ImportResult {
     let mut words = Vec::new();
     let mut skipped = 0;
     for line in text.lines() {
-        let line = line.split_once('#').map_or(line, |(body, _)| body);
-        let line = line.trim_start_matches('\u{feff}').trim();
+        let line = line.trim_start_matches('\u{feff}');
+        let (body, _) = split_hash_comment(line);
+        let line = body.trim();
         if line.is_empty() || line.starts_with('#') || line.starts_with(';') {
             continue;
         }

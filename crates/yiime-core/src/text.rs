@@ -60,10 +60,12 @@ pub fn to_traditional(text: &str) -> String {
     out
 }
 
-/// Whether `text` contains a character that is strictly a Traditional form (appears as a
-/// converted target in OpenCC `STCharacters.txt` with `from != to`, and is not itself a
-/// Simplified source character). Used to prevent Traditional words learned in Traditional mode
-/// from leaking into Simplified candidate lists.
+/// Whether `text` contains a character that is strictly a Traditional form.
+///
+/// A character is traditional-only when it appears on the right of OpenCC `STCharacters.txt` or
+/// `STPhrases.txt` and never on the left of either table. Phrase entries keep simplified words
+/// that reuse a traditional glyph (`乾隆`, `瞭望`) out of this set. Used to prevent Traditional
+/// words learned in Traditional mode from leaking into Simplified candidate lists.
 #[cfg(feature = "engine")]
 pub fn has_traditional_only_char(text: &str) -> bool {
     use std::collections::HashSet;
@@ -71,23 +73,19 @@ pub fn has_traditional_only_char(text: &str) -> bool {
     let trad_only = TRAD_ONLY.get_or_init(|| {
         let mut sources = HashSet::new();
         let mut targets = HashSet::new();
-        for line in include_str!("../../../data/opencc/STCharacters.txt").lines() {
-            if line.starts_with('#') {
-                continue;
-            }
-            let Some((from, to)) = line.split_once('\t') else {
-                continue;
-            };
-            let Some(src) = from.chars().next() else {
-                continue;
-            };
-            sources.insert(src);
-            for dst_str in to.split(' ') {
-                if let Some(dst) = dst_str.chars().next() {
-                    if dst != src {
-                        targets.insert(dst);
-                    }
+        for contents in [
+            include_str!("../../../data/opencc/STCharacters.txt"),
+            include_str!("../../../data/opencc/STPhrases.txt"),
+        ] {
+            for line in contents.lines() {
+                if line.starts_with('#') {
+                    continue;
                 }
+                let Some((from, to)) = line.split_once('\t') else {
+                    continue;
+                };
+                sources.extend(from.chars().filter(|ch| !ch.is_whitespace()));
+                targets.extend(to.chars().filter(|ch| !ch.is_whitespace()));
             }
         }
         targets.retain(|ch| !sources.contains(ch));
@@ -243,6 +241,15 @@ pub fn key_char(vk: u16, shift: bool) -> Option<char> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(feature = "engine")]
+    #[test]
+    fn simplified_words_sharing_a_traditional_glyph_stay_simplified() {
+        assert!(!has_traditional_only_char("乾隆"));
+        assert!(!has_traditional_only_char("瞭望"));
+        assert!(has_traditional_only_char("中國"));
+        assert!(has_traditional_only_char("說"));
+    }
+
     #[test]
     fn commit_normalizes_windows_newlines_once() {
         assert_eq!(

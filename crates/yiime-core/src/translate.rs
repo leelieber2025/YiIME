@@ -2105,6 +2105,11 @@ mod tests {
     }
 
     #[test]
+    fn socks_proxy_url_is_accepted() {
+        assert!(ureq::Proxy::new("socks5://127.0.0.1:1080").is_ok());
+    }
+
+    #[test]
     fn unknown_engine_makes_zero_external_requests() {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         listener.set_nonblocking(true).unwrap();

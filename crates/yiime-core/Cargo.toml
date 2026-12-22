@@ -18,7 +18,7 @@ translate = ["dep:ureq"]
 
 [dependencies]
 serde_json = "1"
-ureq = { version = "2", features = ["json", "proxy-from-env"], optional = true }
+ureq = { version = "2", features = ["json", "proxy-from-env", "socks-proxy"], optional = true }
 # Parses API addresses in settings validation (also without the translate feature).
 url = "2"
 
