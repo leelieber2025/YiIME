@@ -122,6 +122,8 @@ pub struct MixedInput {
     frequency: Option<FrequencyWords>,
     /// Large-lexicon initials index, built on first use so startup stays fast.
     abbreviations: OnceLock<Abbreviations>,
+    /// Single characters by frequency (built on first use).
+    char_frequencies: OnceLock<HashMap<char, u64>>,
     /// Valid syllables, built on first use.
     syllable_table: OnceLock<spell::SyllableTable>,
 }
@@ -281,6 +283,34 @@ fn initials_match(initials: &str, need: &[u8]) -> bool {
 
 /// Large-lexicon index: line ranges plus line numbers sorted by pinyin key (without spaces) and by
 /// Wubi code, most frequent first within a key.
+/// One candidate of a full Wubi code, see [`MixedInput::wubi_ranked`].
+struct WubiEntry {
+    text: Arc<str>,
+    score: u64,
+    /// Frequency on the scale of the large lexicon; None when it has no pinyin entry.
+    frequency: Option<u64>,
+    user: bool,
+}
+
+/// Initials matches kept before the wildcard matches of a code with a single `z`.
+const INITIALS_BEFORE_WILDCARD: usize = 2;
+/// The large lexicon counts about three times as high as the Rime pinyin table.
+const PINYIN_TABLE_SCALE: u64 = 3;
+/// How much more common a large-lexicon word must be to rank before a GB 2312 character or a word
+/// of the Wubi table under the same code.
+const CHAR_HEAD_START: u64 = 10;
+const TABLE_WORD_HEAD_START: u64 = 3;
+/// Imported words without a known frequency rank as fairly common ones.
+const IMPORTED_WORD_FREQUENCY: u64 = 1000;
+/// Words up to this frequency (about 60% of the large lexicon) do not hold up the unique-four rule
+/// when the first candidate scores [`SETTLED_RATIO`] times higher.
+const RARE_WORD_FREQUENCY: u64 = 125;
+const SETTLED_RATIO: u64 = 20;
+/// Frequency that `tools/gen_bio_words.py --merge-curated` gives the curated science terms.
+const CURATED_WORD_FREQUENCY: u64 = 25;
+/// A pinyin word this many times rarer than the Wubi candidate does not stop the fifth letter.
+const PINYIN_PREFIX_RATIO: u64 = 20;
+
 struct FrequencyWords {
     text: String,
     lines: Vec<(u32, u32)>,
@@ -341,6 +371,23 @@ impl FrequencyWords {
             let key: Vec<u8> = pinyin_key(self.line(*i).pinyin).collect();
             key.starts_with(prefix.as_bytes())
         })
+    }
+
+    /// Highest frequency among words whose pinyin starts with `prefix`.
+    fn pinyin_prefix_weight(&self, prefix: &str) -> Option<u64> {
+        let from = self
+            .by_pinyin
+            .partition_point(|i| pinyin_key(self.line(*i).pinyin).lt(prefix.bytes()));
+        self.by_pinyin[from..]
+            .iter()
+            .map(|i| self.line(*i))
+            .take_while(|line| {
+                pinyin_key(line.pinyin)
+                    .take(prefix.len())
+                    .eq(prefix.bytes())
+            })
+            .map(|line| line.weight)
+            .max()
     }
 
     fn code(&self, code: &str) -> impl Iterator<Item = FrequencyLine<'_>> {
@@ -431,6 +478,7 @@ impl MixedInput {
             user: RwLock::default(),
             frequency: None,
             abbreviations: OnceLock::new(),
+            char_frequencies: OnceLock::new(),
             syllable_table: OnceLock::new(),
         }
     }
@@ -464,6 +512,7 @@ impl MixedInput {
     pub fn warm_up(&self) {
         let _ = self.abbreviation_index();
         let _ = self.syllables();
+        let _ = self.char_frequency('的');
     }
 
     fn syllables(&self) -> &spell::SyllableTable {
@@ -597,6 +646,7 @@ impl MixedInput {
             user: self.user,
             frequency: self.frequency,
             abbreviations: OnceLock::new(),
+            char_frequencies: OnceLock::new(),
             syllable_table: OnceLock::new(),
         }
     }
@@ -868,6 +918,166 @@ impl MixedInput {
         texts.len()
     }
 
+    /// Candidates of one full Wubi code in display order, with the scores behind that order.
+    ///
+    /// Codes shorter than four letters keep the table order: those are the standard short codes.
+    /// Without the large lexicon there is no common frequency scale, so the table order stays too.
+    /// Otherwise built-in entries and large-lexicon words are merged by frequency. Entries of the
+    /// original Wubi table (and characters even more) keep a head start, so a large-lexicon word
+    /// only overtakes one when it is clearly more common.
+    fn wubi_ranked(&self, code: &str) -> Vec<WubiEntry> {
+        let store = self.user_words();
+        let slot = self.wubi_slot_in(&store, code);
+        let explicit = store.explicit.get(code);
+        let derived = store.derived_wubi.get(code);
+        let is_user = |text: &Arc<str>| {
+            explicit.is_some_and(|words| words.iter().any(|word| word.text == *text))
+                || derived.is_some_and(|words| words.iter().any(|word| word == text))
+        };
+        let lines: Vec<FrequencyLine<'_>> = self
+            .frequency
+            .as_ref()
+            .map(|words| words.code(code).collect())
+            .unwrap_or_default();
+        let mut entries: Vec<WubiEntry> = Vec::with_capacity(slot.len() + lines.len());
+        for (text, weight) in slot {
+            let mut chars = text.chars();
+            let single = chars.next().filter(|_| chars.next().is_none());
+            let frequency = match single {
+                Some(ch) => self.char_frequency(ch),
+                None => lines
+                    .iter()
+                    .filter(|line| *line.text == *text)
+                    .map(|line| line.weight)
+                    .max(),
+            };
+            let user = is_user(&text);
+            let score = if weight == u64::MAX {
+                u64::MAX
+            } else if single.is_some_and(is_gb2312_hanzi) {
+                // A standard character of unknown frequency keeps its place before the words.
+                frequency.map_or(u64::MAX - 1, |frequency| {
+                    frequency.saturating_mul(CHAR_HEAD_START)
+                })
+            } else if user {
+                frequency.unwrap_or(0).max(IMPORTED_WORD_FREQUENCY)
+            } else if single.is_some() {
+                frequency.unwrap_or(0)
+            } else {
+                frequency.unwrap_or(0).saturating_mul(TABLE_WORD_HEAD_START)
+            };
+            entries.push(WubiEntry {
+                text,
+                score,
+                frequency,
+                user,
+            });
+        }
+        for line in &lines {
+            if !entries.iter().any(|entry| *entry.text == *line.text) {
+                entries.push(WubiEntry {
+                    text: Arc::from(line.text),
+                    score: line.weight,
+                    frequency: Some(line.weight),
+                    user: false,
+                });
+            }
+        }
+        if code.len() == 4 && self.frequency.is_some() {
+            // Stable: equal scores keep the table order.
+            entries.sort_by_key(|entry| std::cmp::Reverse(entry.score));
+        }
+        entries
+    }
+
+    /// Frequency of a single character on the scale of the large lexicon.
+    fn char_frequency(&self, ch: char) -> Option<u64> {
+        self.char_frequencies
+            .get_or_init(|| {
+                let mut map: HashMap<char, u64> = HashMap::new();
+                for entry in self.table.all(Side::Pinyin) {
+                    let mut chars = entry.text.chars();
+                    if let (Some(ch), None) = (chars.next(), chars.next()) {
+                        let slot = map.entry(ch).or_default();
+                        *slot = (*slot).max(entry.weight.saturating_mul(PINYIN_TABLE_SCALE));
+                    }
+                }
+                map
+            })
+            .get(&ch)
+            .copied()
+    }
+
+    /// Unique-four-letter rule: whether `code` has one candidate worth waiting for.
+    ///
+    /// Besides a truly unique code, this ignores leftovers of the large lexicon when the first
+    /// candidate is far more common: rare words that full pinyin still finds, and characters that
+    /// are hidden or only a Traditional form. User words, GB 2312 characters, the curated
+    /// science terms and words without pinyin always keep the list open.
+    pub fn wubi_settled(&self, code: &str) -> bool {
+        let entries = self.wubi_ranked(code);
+        let Some((first, others)) = entries.split_first() else {
+            return false;
+        };
+        others.iter().all(|other| {
+            if other.user {
+                return false;
+            }
+            let mut chars = other.text.chars();
+            if let (Some(ch), None) = (chars.next(), chars.next()) {
+                return !is_gb2312_hanzi(ch)
+                    && (!is_common_text(&other.text)
+                        || crate::text::has_traditional_only_char(&other.text));
+            }
+            other.frequency.is_some_and(|frequency| {
+                frequency <= RARE_WORD_FREQUENCY
+                    && frequency != CURATED_WORD_FREQUENCY
+                    && first.score >= frequency.max(1).saturating_mul(SETTLED_RATIO)
+            })
+        })
+    }
+
+    /// Fifth-letter rule for a code that is also a Wubi code: whether `next` (the code plus the
+    /// fifth letter) is more likely the start of a pinyin word than a new Wubi code.
+    ///
+    /// [`Self::pinyin_continues`] also accepts any split into syllables (`sa`+`a`+`a`+`w`), which
+    /// kept words such as 模式 (`saaa`) from ever being committed. Here only a real dictionary
+    /// word counts, and only when it is not far rarer than the Wubi candidate.
+    pub fn pinyin_outweighs_wubi(&self, code: &str, next: &str) -> bool {
+        if self
+            .user_words()
+            .explicit
+            .range::<str, _>((std::ops::Bound::Included(next), std::ops::Bound::Unbounded))
+            .next()
+            .is_some_and(|(key, _)| key.starts_with(next))
+        {
+            return true;
+        }
+        let spelling = &*pinyin_spelling(next);
+        let mut pinyin: Option<u64> = None;
+        for i in self.table.lower_bound(Side::Pinyin, spelling)..self.table.key_count(Side::Pinyin)
+        {
+            let key = self.table.key(Side::Pinyin, i);
+            if !key.starts_with(spelling) {
+                break;
+            }
+            for entry in self.table.entries_at(Side::Pinyin, i) {
+                pinyin = pinyin.max(Some(entry.weight.saturating_mul(PINYIN_TABLE_SCALE)));
+            }
+        }
+        if let Some(words) = &self.frequency {
+            pinyin = pinyin.max(words.pinyin_prefix_weight(spelling));
+        }
+        let Some(pinyin) = pinyin else {
+            return false;
+        };
+        let wubi = self
+            .wubi_ranked(code)
+            .first()
+            .map_or(0, |entry| entry.frequency.unwrap_or(0));
+        pinyin.saturating_mul(PINYIN_PREFIX_RATIO) >= wubi
+    }
+
     /// Whether some pinyin starts with `code`, i.e. typing on may still give pinyin.
     pub fn pinyin_continues(&self, code: &str) -> bool {
         let code = &*pinyin_spelling(code);
@@ -1120,10 +1330,7 @@ impl MixedInput {
         }
         let mut wubi: Vec<Arc<str>> = Vec::new();
         if !pinyin_only {
-            wubi.extend(self.wubi_slot(&code).into_iter().map(|(text, _)| text));
-            if let Some(words) = &self.frequency {
-                wubi.extend(words.code(&code).map(|line| Arc::from(line.text)));
-            }
+            wubi.extend(self.wubi_ranked(&code).into_iter().map(|entry| entry.text));
         }
         let exact = !user.is_empty()
             || !imported_user.is_empty()
@@ -1213,20 +1420,36 @@ impl MixedInput {
         } else {
             limit
         };
+        // `z` as the wildcard key. Two-letter codes and codes starting with `z` stay initials
+        // first (`gz` → 工作, `zgr` → 中国人). Otherwise two or more `z` (`gzzz`) can only mean
+        // the wildcard, and with a single `z` the best initials match stays first (`gzry` →
+        // 工作人员) with the wildcard matches following on the same page.
+        let wildcards = code.bytes().filter(|b| *b == b'z').count();
+        let wildcard_code = !pinyin_only
+            && (3..=4).contains(&code.len())
+            && wildcards > 0
+            && !code.starts_with('z');
+        let wildcard_only = wildcard_code && wildcards >= 2;
+        if wildcard_only {
+            push(self.wildcard(&code, limit), Source::Wildcard, true);
+        }
         if wanted.is_empty() {
-            push(
-                self.abbreviation(
-                    &code,
-                    abbreviation_limit,
-                    if common_only {
-                        COMMON_FREQUENCY_FLOOR
-                    } else {
-                        0
-                    },
-                ),
-                Source::Abbreviation,
-                true,
+            let mut initials = self.abbreviation(
+                &code,
+                abbreviation_limit,
+                if common_only {
+                    COMMON_FREQUENCY_FLOOR
+                } else {
+                    0
+                },
             );
+            if wildcard_code && !wildcard_only {
+                let rest = initials.split_off(initials.len().min(INITIALS_BEFORE_WILDCARD));
+                push(initials, Source::Abbreviation, true);
+                push(self.wildcard(&code, page_size), Source::Wildcard, true);
+                initials = rest;
+            }
+            push(initials, Source::Abbreviation, true);
         }
         if spelled && wanted.is_empty() {
             push(

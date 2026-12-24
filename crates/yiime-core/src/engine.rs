@@ -444,25 +444,32 @@ pub fn edit_code(code: &str, letter: char, wubi: Option<(&MixedInput, LetterRule
 }
 
 /// Fifth-letter rule: four letters already typed (not counting `'` and wildcard `z`) and this
-/// letter cannot continue as pinyin.
+/// letter is not better read as pinyin.
+///
+/// If the four letters are a Wubi code, only a real pinyin word that is not far rarer keeps the
+/// code open ([`MixedInput::pinyin_outweighs_wubi`]): `wome`+`n` is 我们, but `saaa`+`w` commits
+/// 模式 even though `sa'a'a` splits into syllables.
 ///
 /// If the four letters are not a Wubi code and the new letter only makes a typo of two swapped
 /// letters (`zhnog`, `xina`), it may still be pinyin and is not cleared, so typo correction can
 /// handle it.
 pub fn pushes_fifth(input: &MixedInput, code: &str, letter: char) -> bool {
     let next = format!("{code}{letter}");
-    code.len() == 4
-        && !code.contains(['\'', 'z'])
-        && !input.pinyin_continues(&next)
-        && (input.wubi_count(code) > 0 || !input.pinyin_continues_after_swap(&next))
+    if code.len() != 4 || code.contains(['\'', 'z']) {
+        return false;
+    }
+    if input.wubi_count(code) > 0 {
+        return !input.pinyin_outweighs_wubi(code, &next);
+    }
+    !input.pinyin_continues(&next) && !input.pinyin_continues_after_swap(&next)
 }
 
-/// Unique four-letter rule: the full four-letter Wubi code has exactly one candidate and cannot be
-/// pinyin.
+/// Unique four-letter rule: the full four-letter Wubi code has one candidate worth offering
+/// ([`MixedInput::wubi_settled`]) and cannot be pinyin.
 pub fn auto_commits_four(input: &MixedInput, code: &str) -> bool {
     code.len() == 4
         && !code.contains(['\'', 'z'])
-        && input.wubi_count(code) == 1
+        && input.wubi_settled(code)
         && !input.pinyin_continues(code)
 }
 

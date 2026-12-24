@@ -1,10 +1,12 @@
 #![allow(clippy::unwrap_used)] // Tests may unwrap.
 #![cfg(feature = "bundled")]
-//! Golden test: engine output must match v11 (the tested Windows release) line by line.
+//! Golden test: engine output must match the recorded candidates line by line.
 //!
 //! golden/candidates-v11.tsv was generated from v11 (git tag v11) for 40 codes at 9/5/1 candidates
 //! per page. Columns: page size, code, index, text, source, full code, Wubi hint; each code ends
-//! with a `count` line (Wubi candidate count, whether pinyin can continue).
+//! with a `count` line (Wubi candidate count, whether pinyin can continue). Lines were re-recorded
+//! after 0.3.3, when four-letter Wubi codes started ranking the large lexicon by frequency
+//! (`GOLDEN_DUMP=1` writes the current output to /tmp/golden-now.tsv).
 
 use std::sync::OnceLock;
 use yiime_core::*;
@@ -55,7 +57,7 @@ fn texts(composer: &Composer) -> Vec<&str> {
 const V13_FILLED: [&str; 1] = ["zhongg"];
 
 #[test]
-fn candidates_identical_to_v11() {
+fn candidates_identical_to_golden() {
     let golden = include_str!("golden/candidates-v11.tsv");
     let mut codes: Vec<(usize, &str)> = Vec::new();
     for line in golden.lines() {
