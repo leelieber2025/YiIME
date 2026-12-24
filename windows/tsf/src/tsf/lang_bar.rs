@@ -26,6 +26,7 @@ const MENU_PUNCT: u32 = 5;
 const MENU_TRAD: u32 = 6;
 const MENU_HISTORY: u32 = 7;
 const MENU_SETTINGS: u32 = 8;
+const MENU_SHAPE: u32 = 9;
 impl InputModeButton_Impl {
     fn chinese(&self) -> bool {
         keyboard_mode(&self.manager).unwrap_or(true)
@@ -70,7 +71,7 @@ impl InputModeButton_Impl {
         } else {
             "输入记忆…（已关闭）".to_owned()
         };
-        let items: [Option<(u32, String, u32)>; 11] = [
+        let items: [Option<(u32, String, u32)>; 12] = [
             Some((MENU_CHINESE, "中文".into(), checked(chinese))),
             Some((MENU_ENGLISH, "英文".into(), checked(!chinese))),
             None,
@@ -94,6 +95,11 @@ impl InputModeButton_Impl {
                 MENU_TRAD,
                 "繁体输出\tCtrl+Shift+F".into(),
                 checked(option(Flag::Traditional)),
+            )),
+            Some((
+                MENU_SHAPE,
+                "全角字符\tShift+Space".into(),
+                checked(option(Flag::FullShape)),
             )),
             None,
             Some((MENU_HISTORY, history, 0)),
@@ -141,6 +147,9 @@ impl InputModeButton_Impl {
             MENU_TRAD => {
                 toggle_option(Flag::Traditional);
             }
+            MENU_SHAPE => {
+                toggle_option(Flag::FullShape);
+            }
             MENU_HISTORY => open_tray_window(true),
             MENU_SETTINGS => open_tray_window(false),
             _ => {}
@@ -148,6 +157,52 @@ impl InputModeButton_Impl {
     }
     fn refresh(&self) {
         refresh_sink(&self.sink);
+    }
+}
+/// Menu of the candidate bar's `▾` button. It is open while a composition is active, so it only
+/// offers switches that keep the composition; the language modes stay in the taskbar menu.
+/// Returns true when a switch changed.
+pub(super) fn show_candidate_menu(owner: HWND, x: i32, y: i32) -> bool {
+    let items = [
+        (MENU_PUNCT, "中文标点\tCtrl+.", !option(Flag::PunctEnglish)),
+        (
+            MENU_TRAD,
+            "繁体输出\tCtrl+Shift+F",
+            option(Flag::Traditional),
+        ),
+        (MENU_SHAPE, "全角字符\tShift+Space", option(Flag::FullShape)),
+    ];
+    let menu = unsafe { CreatePopupMenu() };
+    if menu.is_null() {
+        return false;
+    }
+    for (id, text, on) in items {
+        let flags = MF_STRING | if on { MF_CHECKED } else { 0 };
+        unsafe { AppendMenuW(menu, flags, id as usize, wide(text).as_ptr()) };
+    }
+    unsafe {
+        AppendMenuW(menu, MF_SEPARATOR, 0, std::ptr::null());
+        AppendMenuW(
+            menu,
+            MF_STRING,
+            MENU_SETTINGS as usize,
+            wide("设置…").as_ptr(),
+        );
+    }
+    let flags = TPM_RETURNCMD | TPM_NONOTIFY | TPM_RIGHTBUTTON;
+    let id = unsafe { TrackPopupMenuEx(menu, flags, x, y, owner, std::ptr::null()) } as u32;
+    unsafe {
+        DestroyMenu(menu);
+    }
+    match id {
+        MENU_PUNCT => toggle_option(Flag::PunctEnglish),
+        MENU_TRAD => toggle_option(Flag::Traditional),
+        MENU_SHAPE => toggle_option(Flag::FullShape),
+        MENU_SETTINGS => {
+            open_tray_window(false);
+            false
+        }
+        _ => false,
     }
 }
 /// Settings switches in HKCU\\Software\\YiIME, shared with the input-box EXE (names and
@@ -282,7 +337,7 @@ impl ITfLangBarItem_Impl for InputModeButton_Impl {
         com_guard("GetTooltipString", || {
             let toggle = plain_toggle_text();
             let extras = format!(
-                " · {} · {}",
+                " · {} · {}{}",
                 if option(Flag::PunctEnglish) {
                     "英文标点"
                 } else {
@@ -292,6 +347,11 @@ impl ITfLangBarItem_Impl for InputModeButton_Impl {
                     "繁体"
                 } else {
                     "简体"
+                },
+                if option(Flag::FullShape) {
+                    " · 全角"
+                } else {
+                    ""
                 }
             );
             Ok(BSTR::from(

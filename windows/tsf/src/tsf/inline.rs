@@ -11,15 +11,16 @@ use windows_sys::Win32::Graphics::Gdi::{
     TEXTMETRICW, TRANSPARENT, WHITE_BRUSH,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    CS_DROPSHADOW, CS_HREDRAW, CS_VREDRAW, GetClientRect, GetCursorPos, GetWindowRect,
-    MA_NOACTIVATE, SW_SHOWNA, WM_LBUTTONDOWN, WM_MOUSEACTIVATE, WM_NCDESTROY, WM_PAINT,
+    CS_DROPSHADOW, CS_HREDRAW, CS_VREDRAW, GA_ROOTOWNER, GetClientRect, GetCursorPos,
+    GetWindowRect, MA_NOACTIVATE, SW_SHOWNA, WM_LBUTTONDOWN, WM_MOUSEACTIVATE, WM_NCDESTROY,
+    WM_PAINT,
 };
 use yiime_core::inline_ui::{
     CandidateView, DisplayCandidate, HitTarget, InlineKey, InlineKeyOutcome, LogicalInline,
     build_candidates_with_learned, layout_candidate_bar,
 };
 
-const CANDIDATE_GUID: GUID = GUID::from_u128(0xd39fb88b_09bb_4ca2_a050_174b5ab3b7c0);
+static CANDIDATE_GUID: GUID = GUID::from_u128(0xd39fb88b_09bb_4ca2_a050_174b5ab3b7c0);
 const CANDIDATE_CLASS: &str = "YiIMECandidate";
 const FONT_PX: i32 = 14;
 const SMALL_FONT_PX: i32 = 11;
@@ -212,6 +213,42 @@ fn dictionary() -> &'static yiime_core::MixedInput {
     });
     refresh_user_words(input);
     input
+}
+
+/// Loads the dictionaries on a background thread, once per process, so the first key does not wait
+/// for them. A key that comes earlier waits inside [`dictionary`] for the same load. The DLL is
+/// never unloaded (DllCanUnloadNow returns S_FALSE); it is also pinned, because the thread runs
+/// its code.
+pub(super) fn preload_dictionary() {
+    use windows_sys::Win32::System::LibraryLoader::{
+        GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, GET_MODULE_HANDLE_EX_FLAG_PIN, GetModuleHandleExW,
+    };
+    static STARTED: std::sync::Once = std::sync::Once::new();
+    STARTED.call_once(|| {
+        let mut module = null_mut();
+        let pinned = unsafe {
+            GetModuleHandleExW(
+                GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN,
+                (&raw const CANDIDATE_GUID).cast(),
+                &mut module,
+            )
+        } != 0;
+        if !pinned {
+            log("词库预加载：无法固定模块，改为首次按键时加载");
+            return;
+        }
+        let spawned = std::thread::Builder::new()
+            .name("YiIME-preload".into())
+            .spawn(|| {
+                let loaded = std::panic::catch_unwind(|| dictionary().warm_up());
+                if loaded.is_err() {
+                    let _ = std::panic::catch_unwind(|| log("panic in preload_dictionary"));
+                }
+            });
+        if spawned.is_err() {
+            log("词库预加载：无法创建线程，改为首次按键时加载");
+        }
+    });
 }
 
 fn refresh_user_words(input: &yiime_core::MixedInput) {
@@ -417,6 +454,12 @@ fn store_hit_spans(view: &mut CandidateView, layout: &BarLayout, dpi: u32) {
         layout.next.1 + layout.row_h,
     );
     view.publish_click_rects(&items, prev, next, layout.height);
+    view.publish_menu_rect((
+        layout.icon.0,
+        layout.icon.1,
+        layout.icon.0 + slot,
+        layout.icon.1 + layout.row_h,
+    ));
 }
 
 fn measure_view(hwnd: HWND, view: &mut CandidateView) -> (i32, i32) {
@@ -454,7 +497,7 @@ fn request_session(
     match unsafe { context.RequestEditSession(client_id, &session, TF_ES_READWRITE) } {
         Ok(status) => match status.ok() {
             Ok(()) => {
-                log(&format!("{action}：会话已受理"));
+                trace(&format!("{action}：会话已受理"));
                 true
             }
             Err(error) => {
@@ -568,7 +611,7 @@ impl ITfCandidateListUIElement_Impl for CandidateElement_Impl {
     }
     fn GetSelection(&self) -> Result<u32> {
         com_guard("GetSelection", || {
-            Ok(self.view.borrow().current_page_start() as u32)
+            Ok(self.view.borrow().global_selection() as u32)
         })
     }
     fn GetString(&self, index: u32) -> Result<BSTR> {
@@ -674,7 +717,7 @@ impl ComposeEdit_Impl {
                 // InsertTextAtSelection(TF_IAS_QUERYONLY, empty) then StartComposition with a
                 // real ITfCompositionSink. Preedit is written on the composition range (qingjian
                 // update_preedit / SampleIME _AddComposingAndChar).
-                log("组字开始");
+                trace("组字开始");
                 let insert: ITfInsertAtSelection = self.context.cast().inspect_err(|error| {
                     log_hresult("ITfInsertAtSelection 接口", error);
                 })?;
@@ -716,7 +759,7 @@ impl ComposeEdit_Impl {
                 range
             }
             Action::Update(code) | Action::Finish(code) => {
-                log(if matches!(self.action, Action::Finish(_)) {
+                trace(if matches!(self.action, Action::Finish(_)) {
                     "组字上屏"
                 } else {
                     "组字更新"
@@ -746,7 +789,7 @@ impl ComposeEdit_Impl {
                 range
             }
             Action::PickPartial { committed, rest } => {
-                log("组字部分上屏");
+                trace("组字部分上屏");
                 let (tail, ended) = {
                     let mut state = self.ui.state.borrow_mut();
                     let active = state
@@ -1017,6 +1060,12 @@ unsafe fn candidate_proc_impl(hwnd: HWND, message: u32, w: WPARAM, l: LPARAM) ->
                 }
                 Some(HitTarget::NextPage) => {
                     data.ui.turn_page(true);
+                }
+                Some(HitTarget::Menu) => {
+                    // The menu runs its own message loop, during which the composition may end
+                    // and free `data`: keep only a clone.
+                    let ui = data.ui.clone();
+                    ui.open_menu(hwnd);
                 }
                 None => {}
             }
@@ -1326,11 +1375,11 @@ impl CandidateUi {
             Some(position)
         } else if let Some(position) = self.last_caret.get() {
             self.last_ext_ok.set(false);
-            log("候选窗：光标矩形为空，使用上次位置");
+            trace("候选窗：光标矩形为空，使用上次位置");
             Some(position)
         } else if let Some(position) = mouse_caret() {
             self.last_ext_ok.set(false);
-            log("候选窗：光标矩形为空，使用鼠标位置");
+            trace("候选窗：光标矩形为空，使用鼠标位置");
             Some(position)
         } else {
             self.last_ext_ok.set(false);
@@ -1382,6 +1431,36 @@ impl CandidateUi {
         }
         if let Some(position) = self.last_caret.get() {
             place(window, position);
+        }
+    }
+    /// The `▾` button: a switch changed there applies to the open composition at once.
+    fn open_menu(&self, window: HWND) {
+        let mut point = {
+            let view = self.view.borrow();
+            POINT {
+                x: view.menu_rect.0,
+                y: view.bar_height,
+            }
+        };
+        unsafe { ClientToScreen(window, &mut point) };
+        // A menu owner must belong to this thread.
+        let root = unsafe { GetAncestor(window, GA_ROOTOWNER) };
+        let ours = !root.is_null()
+            && unsafe { GetWindowThreadProcessId(root, null_mut()) }
+                == unsafe { GetCurrentThreadId() };
+        let owner = if ours { root } else { window };
+        if !lang_bar::show_candidate_menu(owner, point.x, point.y) {
+            return;
+        }
+        let code = self
+            .state
+            .borrow()
+            .as_ref()
+            .map(|active| active.code.clone());
+        if let Some(code) = code {
+            let rows = candidates(&code);
+            *self.view.borrow_mut() = CandidateView::with_rows(code, rows, page_len(), 0);
+            self.relayout();
         }
     }
     fn repaint(&self) {
@@ -1721,6 +1800,29 @@ impl InlineInput {
 #[cfg(test)]
 mod paging_tests {
     use super::*;
+
+    #[test]
+    fn host_reads_the_highlighted_candidate() {
+        let rows: Vec<_> = (0..12)
+            .map(|n| DisplayCandidate {
+                text: n.to_string(),
+                hint: String::new(),
+                complete: true,
+                rest: String::new(),
+            })
+            .collect();
+        let mut view = CandidateView::with_rows("x".into(), rows, 5, 1);
+        view.move_selection(true);
+        view.move_selection(true);
+        let element: ITfCandidateListUIElement = CandidateElement {
+            state: Rc::new(RefCell::new(None)),
+            shown: Rc::new(Cell::new(false)),
+            window: Rc::new(Cell::new(null_mut())),
+            view: Rc::new(RefCell::new(view)),
+        }
+        .into();
+        unsafe { assert_eq!(element.GetSelection().unwrap(), 7) };
+    }
 
     #[test]
     fn host_reads_the_last_page_using_global_indices() {

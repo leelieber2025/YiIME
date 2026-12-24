@@ -109,8 +109,8 @@ pub use style::{TranslationStyle, system_prompt};
 #[cfg(feature = "engine")]
 pub use text::to_traditional;
 pub use text::{
-    Quotes, closing_pair, full_width, is_closing, is_empty_pair, key_char, single_line,
-    typed_from_layout, us_key_char,
+    Quotes, closing_pair, full_shape, full_shape_text, full_width, is_closing, is_empty_pair,
+    key_char, single_line, typed_from_layout, us_key_char,
 };
 #[cfg(feature = "translate")]
 pub use translate::{

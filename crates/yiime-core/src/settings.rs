@@ -50,10 +50,12 @@ pub enum Flag {
     /// Show only common characters: no CJK extension/compatibility characters, no rare initials
     /// matches (on by default).
     CommonOnly,
+    /// Full-width letters, digits, symbols and spaces (Shift+Space; off by default).
+    FullShape,
 }
 
 impl Flag {
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 15] = [
         Self::PlainMode,
         Self::PunctEnglish,
         Self::Traditional,
@@ -68,6 +70,7 @@ impl Flag {
         Self::BracketCharPick,
         Self::AutoPair,
         Self::CommonOnly,
+        Self::FullShape,
     ];
     pub fn name(self) -> &'static str {
         match self {
@@ -85,6 +88,7 @@ impl Flag {
             Self::BracketCharPick => "BracketCharPick",
             Self::AutoPair => "AutoPair",
             Self::CommonOnly => "CommonOnly",
+            Self::FullShape => "FullShape",
         }
     }
     pub fn default_on(self) -> bool {
@@ -1278,7 +1282,7 @@ mod tests {
             defaults,
             [
                 false, false, false, true, true, true, false, true, false, false, false, true,
-                false, true
+                false, true, false
             ]
         );
         assert_eq!(options.toggle(Flag::Learn), Some(true));

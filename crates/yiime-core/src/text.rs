@@ -122,6 +122,23 @@ pub fn full_width(ch: char, after_digit: bool) -> Option<&'static str> {
     })
 }
 
+/// Full-width form of a printable ASCII character (`A` → `Ａ`, space → U+3000), for the full-shape
+/// switch (Shift+Space); None for anything else.
+pub fn full_shape(ch: char) -> Option<char> {
+    match ch {
+        ' ' => Some('\u{3000}'),
+        '!'..='~' => char::from_u32(ch as u32 + 0xFEE0),
+        _ => None,
+    }
+}
+
+/// [`full_shape`] applied to every character of `text`; other characters stay.
+pub fn full_shape_text(text: &str) -> String {
+    text.chars()
+        .map(|ch| full_shape(ch).unwrap_or(ch))
+        .collect()
+}
+
 /// Auto-close: the closing mark (quote, bracket, title mark) for an opening one.
 pub fn closing_pair(open: &str) -> Option<&'static str> {
     Some(match open {
@@ -248,6 +265,14 @@ mod tests {
         assert!(!has_traditional_only_char("瞭望"));
         assert!(has_traditional_only_char("中國"));
         assert!(has_traditional_only_char("說"));
+    }
+
+    #[test]
+    fn full_shape_covers_printable_ascii_only() {
+        assert_eq!(full_shape_text("Az09!~ "), "Ａｚ０９！～\u{3000}");
+        assert_eq!(full_shape_text("中。"), "中。");
+        assert_eq!(full_shape('\n'), None);
+        assert_eq!(full_shape('\u{7f}'), None);
     }
 
     #[test]

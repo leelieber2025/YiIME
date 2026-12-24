@@ -132,6 +132,12 @@ const TRAD_CHORD: TF_PRESERVEDKEY = TF_PRESERVEDKEY {
     uVKey: b'F' as u32,
     uModifiers: TF_MOD_CONTROL | TF_MOD_SHIFT,
 };
+/// Shift+Space: full-width / half-width letters, digits, symbols and spaces.
+const SHAPE_KEY: GUID = GUID::from_u128(0x7e0b1c94_3f5a_4d26_9c8b_15d2f7a6403e);
+const SHAPE_CHORD: TF_PRESERVEDKEY = TF_PRESERVEDKEY {
+    uVKey: 0x20,
+    uModifiers: TF_MOD_SHIFT,
+};
 /// Settings key shared with the EXE (HKCU) and the installer's state key (HKLM, CurrentDir).
 const STATE_KEY: &str = "Software\\YiIME";
 /// Key used by 0.1.x: settings are copied from it once (see [`migrate_settings_key`]); old DLLs
@@ -273,6 +279,20 @@ const CATEGORIES: [GUID; 6] = [
 /// cannot be written (AppContainer etc.).
 fn log_hresult(action: &str, error: &windows::core::Error) {
     log(&format!("{action}：{:#010x}", error.code().0 as u32));
+}
+
+/// Per-key steps of a normal composition. Writing them opened the log file several times for every
+/// key typed, so they are off unless HKCU\\Software\\YiIME\\VerboseLog is 1 (read once per process).
+fn trace(message: &str) {
+    static VERBOSE: OnceLock<bool> = OnceLock::new();
+    if *VERBOSE.get_or_init(|| {
+        CURRENT_USER
+            .open(STATE_KEY)
+            .and_then(|key| key.get_u32("VerboseLog"))
+            .is_ok_and(|value| value == 1)
+    }) {
+        log(message);
+    }
 }
 
 fn log(message: &str) {
@@ -1667,8 +1687,9 @@ impl TextService {
             && !modifier(VK_RWIN)
             && !modifier(VK_SHIFT)
     }
-    /// The Chinese punctuation this key produces when the box is closed, Chinese mode is on and
-    /// Chinese punctuation is enabled.
+    /// What this key types by itself when the box is closed and nothing is being composed: Chinese
+    /// punctuation (Chinese mode with Chinese punctuation on), or a full-width character when full
+    /// shape is on (in English mode too).
     fn punctuation(&self, context: &ITfContext, key: usize) -> Option<String> {
         let modifier = |vk| unsafe { GetKeyState(vk as i32) } < 0;
         if running_in_editor()
@@ -1678,8 +1699,13 @@ impl TextService {
             || modifier(VK_MENU)
             || modifier(VK_LWIN)
             || modifier(VK_RWIN)
-            || !self.keyboard_open()
-            || option(Flag::PunctEnglish)
+        {
+            return None;
+        }
+        let full_shape = option(Flag::FullShape);
+        let chinese = self.keyboard_open();
+        let chinese_marks = chinese && !option(Flag::PunctEnglish);
+        if (!chinese_marks && !full_shape)
             || Self::disabled(context)
             || self.es_password()
             || self.password_field(context)
@@ -1687,6 +1713,9 @@ impl TextService {
             return None;
         }
         let shift = modifier(VK_SHIFT);
+        if !chinese_marks {
+            return Self::full_shape_key(key, shift, chinese);
+        }
         if key == 0xDE {
             return self
                 .quotes
@@ -1694,11 +1723,43 @@ impl TextService {
                 .peek(if shift { '"' } else { '\'' })
                 .map(str::to_owned);
         }
-        chinese_punctuation(key, shift, false).map(|text| match (text, self.after_digit.get()) {
-            ("。", true) => ".".to_owned(),
-            ("：", true) => ":".to_owned(),
-            _ => text.to_owned(),
-        })
+        let text = chinese_punctuation(key, shift, false).map(|text| {
+            match (text, self.after_digit.get()) {
+                ("。", true) => ".".to_owned(),
+                ("：", true) => ":".to_owned(),
+                _ => text.to_owned(),
+            }
+        });
+        if !full_shape {
+            return text;
+        }
+        text.map(|text| yiime_core::full_shape_text(&text))
+            .or_else(|| Self::full_shape_key(key, shift, chinese))
+    }
+    /// The full-width character of a key typed outside a composition. The numpad stays half-width.
+    /// In Chinese mode a plain letter is a code letter, so only Shift or Caps Lock letters count.
+    fn full_shape_key(key: usize, shift: bool, chinese: bool) -> Option<String> {
+        let vk = u16::try_from(key).ok()?;
+        let ch = match vk {
+            0x20 if !shift => ' ',
+            0x41..=0x5A => {
+                if chinese && !shift && !caps_lock() {
+                    return None;
+                }
+                let letter = vk as u8 as char;
+                if shift ^ caps_lock() {
+                    letter
+                } else {
+                    letter.to_ascii_lowercase()
+                }
+            }
+            0x60..=0x6F => return None,
+            _ => {
+                us_key_char(vk, shift)?;
+                yiime_core::typed_from_layout(Self::layout_char(vk), vk, shift)?
+            }
+        };
+        yiime_core::full_shape(ch).map(String::from)
     }
     /// The character the active keyboard layout produces for `vk`, using the current modifier state.
     /// A dead key is undone and reported as None so the US fallback can run without eating it.
@@ -1755,7 +1816,12 @@ impl TextService {
             return yiime_core::key_char(vk, shift).map(String::from);
         }
         // English punctuation follows the active layout (UK Shift+2 is `"`, not `@`).
-        yiime_core::typed_from_layout(Self::layout_char(vk), vk, shift).map(String::from)
+        let text = yiime_core::typed_from_layout(Self::layout_char(vk), vk, shift)?.to_string();
+        Some(if option(Flag::FullShape) {
+            yiime_core::full_shape_text(&text)
+        } else {
+            text
+        })
     }
     /// Inserts text straight into the document (without the box).
     fn insert_direct(&self, context: &ITfContext, text: String) -> bool {
@@ -2858,6 +2924,7 @@ impl ITfTextInputProcessor_Impl for TextService_Impl {
             for (guid, chord, text) in [
                 (&PUNCT_KEY, &PUNCT_CHORD, "中/英文标点 Ctrl+."),
                 (&TRAD_KEY, &TRAD_CHORD, "简/繁输出 Ctrl+Shift+F"),
+                (&SHAPE_KEY, &SHAPE_CHORD, "全角/半角 Shift+Space"),
             ] {
                 let description: Vec<u16> = text.encode_utf16().collect();
                 let _ = unsafe { keystroke.PreserveKey(client_id, guid, chord, &description) };
@@ -2926,6 +2993,7 @@ impl ITfTextInputProcessor_Impl for TextService_Impl {
                     let _ = unsafe { keystroke.UnpreserveKey(&EDITOR_KEY, &EDITOR_CHORD) };
                     let _ = unsafe { keystroke.UnpreserveKey(&PUNCT_KEY, &PUNCT_CHORD) };
                     let _ = unsafe { keystroke.UnpreserveKey(&TRAD_KEY, &TRAD_CHORD) };
+                    let _ = unsafe { keystroke.UnpreserveKey(&SHAPE_KEY, &SHAPE_CHORD) };
                     if let Some(chord) = self.history_chord.take() {
                         let _ = unsafe { keystroke.UnpreserveKey(&HISTORY_KEY, &chord) };
                     }

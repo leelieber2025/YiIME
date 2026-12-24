@@ -61,7 +61,7 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     EnableWindow, GetKeyState, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP,
     KEYEVENTF_UNICODE, SendInput, SetFocus, VK_BACK, VK_CAPITAL, VK_CONTROL, VK_DELETE, VK_DOWN,
     VK_END, VK_HOME, VK_LEFT, VK_LWIN, VK_MENU, VK_NEXT, VK_PRIOR, VK_RIGHT, VK_RWIN, VK_SHIFT,
-    VK_TAB, VK_UP,
+    VK_SPACE, VK_TAB, VK_UP,
 };
 use windows_sys::Win32::UI::Shell::{
     NIF_ICON, NIF_INFO, NIF_MESSAGE, NIF_SHOWTIP, NIF_TIP, NIIF_INFO, NIM_ADD, NIM_DELETE,
@@ -97,7 +97,7 @@ const HISTORY_CLOSE: i32 = 305;
 const HISTORY_STATUS: i32 = 306;
 const TRAY_HISTORY: usize = 4;
 /// Settings-window switches: (control ID, label, option).
-const OPTION_BOXES: [(i32, &str, Flag); 12] = [
+const OPTION_BOXES: [(i32, &str, Flag); 13] = [
     (210, "中文标点（Ctrl+. 切换）", Flag::PunctEnglish),
     (211, "繁体输出（Ctrl+Shift+F）", Flag::Traditional),
     (212, "四码唯一时自动上屏", Flag::AutoCommit4),
@@ -110,6 +110,7 @@ const OPTION_BOXES: [(i32, &str, Flag); 12] = [
     (219, "引号括号自动配对", Flag::AutoPair),
     (229, "拼音优先（关闭五笔顶字）", Flag::PinyinFirst),
     (230, "只显示常用字（隐藏生僻字）", Flag::CommonOnly),
+    (238, "全角字符（Shift+空格 切换）", Flag::FullShape),
 ];
 /// Label control IDs in the settings window (unique so the layout can move them).
 const LBL_ENGINE: i32 = 240;

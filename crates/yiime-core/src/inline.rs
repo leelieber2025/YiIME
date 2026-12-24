@@ -84,7 +84,7 @@ pub mod ui {
     };
     use crate::learn::Learned;
     use crate::shuangpin::Shuangpin;
-    use crate::text::{has_traditional_only_char, to_traditional};
+    use crate::text::{full_shape, has_traditional_only_char, to_traditional};
     use std::collections::HashSet;
 
     #[derive(Debug, Clone, PartialEq, Eq)]
@@ -270,6 +270,7 @@ pub mod ui {
         Candidate(usize),
         PrevPage,
         NextPage,
+        Menu,
     }
 
     #[derive(Debug, Clone)]
@@ -289,6 +290,7 @@ pub mod ui {
         pub item_rects: Vec<(i32, i32, i32, i32)>,
         pub prev_rect: (i32, i32, i32, i32),
         pub next_rect: (i32, i32, i32, i32),
+        pub menu_rect: (i32, i32, i32, i32),
     }
 
     impl CandidateView {
@@ -307,6 +309,7 @@ pub mod ui {
                 item_rects: Vec::new(),
                 prev_rect: (0, 0, 0, 0),
                 next_rect: (0, 0, 0, 0),
+                menu_rect: (0, 0, 0, 0),
             }
         }
 
@@ -336,6 +339,7 @@ pub mod ui {
                 item_rects: Vec::new(),
                 prev_rect: (0, 0, 0, 0),
                 next_rect: (0, 0, 0, 0),
+                menu_rect: (0, 0, 0, 0),
             }
         }
 
@@ -352,6 +356,7 @@ pub mod ui {
             self.item_rects.clear();
             self.prev_rect = (0, 0, 0, 0);
             self.next_rect = (0, 0, 0, 0);
+            self.menu_rect = (0, 0, 0, 0);
         }
 
         /// Replace the click map with the rectangles just drawn.
@@ -372,6 +377,11 @@ pub mod ui {
             self.prev_span = (prev.0, prev.2);
             self.next_span = (next.0, next.2);
             self.bar_height = height;
+        }
+
+        /// The menu button drawn after the page buttons.
+        pub fn publish_menu_rect(&mut self, menu: (i32, i32, i32, i32)) {
+            self.menu_rect = menu;
         }
 
         pub fn set_page_starts(&mut self, starts: &[u32]) -> bool {
@@ -439,6 +449,11 @@ pub mod ui {
             self.selected.min(self.page_items().len().saturating_sub(1))
         }
 
+        /// Highlighted candidate counted over all pages, as `ITfCandidateListUIElement` reports it.
+        pub fn global_selection(&self) -> usize {
+            self.current_page_start() + self.selected_index()
+        }
+
         pub fn move_selection(&mut self, forward: bool) -> bool {
             let len = self.page_items().len();
             if len == 0 {
@@ -478,6 +493,10 @@ pub mod ui {
         pub fn hit_test(&self, x: i32, y: i32) -> Option<HitTarget> {
             if y < 0 || y >= self.bar_height {
                 return None;
+            }
+            let (left, top, right, bottom) = self.menu_rect;
+            if x >= left && x < right && y >= top && y < bottom {
+                return Some(HitTarget::Menu);
             }
             if !self.item_rects.is_empty() {
                 for (idx, &(left, top, right, bottom)) in self.item_rects.iter().enumerate() {
@@ -849,6 +868,7 @@ pub mod ui {
                 return InlineKeyOutcome::Start(ch);
             };
             let dict_input = select_input.or(wubi.map(|(input, _)| input));
+            let typed_text = typed;
             match key {
                 0x41..=0x5a => {
                     let base = (key as u8 as char).to_ascii_lowercase();
@@ -871,6 +891,14 @@ pub mod ui {
                             } else {
                                 base
                             };
+                            // The host passes the full-width letter when full shape is on.
+                            let letter = full_shape(letter)
+                                .filter(|full| {
+                                    typed_text
+                                        .as_deref()
+                                        .is_some_and(|text| text.starts_with(*full))
+                                })
+                                .unwrap_or(letter);
                             self.active = None;
                             InlineKeyOutcome::Finish {
                                 text: format!("{committed}{letter}"),
@@ -951,7 +979,7 @@ pub mod ui {
                     {
                         return InlineKeyOutcome::Page(forward);
                     }
-                    if let Some(text) = typed {
+                    if let Some(text) = typed_text {
                         let committed = flush_visible_selected(
                             &code,
                             page_code,
@@ -2078,6 +2106,12 @@ mod ui_tests {
         assert_eq!(view.hit_test(100, 60), None);
         // The 100% span ended at 80, so this point only belongs to the redrawn second item.
         assert!(view.item_spans[1].1 > 80);
+        view.publish_menu_rect((206, 28, 224, 56));
+        assert_eq!(view.hit_test(210, 40), Some(HitTarget::Menu));
+        assert_eq!(view.hit_test(210, 10), None);
+        view.reset();
+        view.bar_height = 56;
+        assert_eq!(view.hit_test(210, 40), None);
     }
 
     #[test]

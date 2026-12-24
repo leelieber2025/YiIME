@@ -145,9 +145,18 @@ unsafe fn move_caret(edit: HWND, delta: isize) {
         SendMessageW(edit, EM_SETSEL, at, at as isize);
     }
 }
+/// Full shape (Shift+Space): types `ch` as its full-width form. False when the switch is off or the
+/// character has none (control characters), so the EDIT control types it.
+unsafe fn insert_full_shape(state: &State, ch: char) -> bool {
+    let Some(full) = yiime_core::full_shape(ch).filter(|_| option(Flag::FullShape)) else {
+        return false;
+    };
+    unsafe { insert_text(state, full.encode_utf8(&mut [0u8; 4])) };
+    true
+}
 unsafe fn insert_punctuation(state: &State, ch: char) -> bool {
     if option(Flag::PunctEnglish) {
-        return false;
+        return unsafe { insert_full_shape(state, ch) };
     }
     let mut quotes = state.quotes.get();
     let after_digit = || {
@@ -159,7 +168,7 @@ unsafe fn insert_punctuation(state: &State, ch: char) -> bool {
         .or_else(|| yiime_core::full_width(ch, after_digit()));
     state.quotes.set(quotes);
     let Some(text) = text else {
-        return false;
+        return unsafe { insert_full_shape(state, ch) };
     };
     state.learned.borrow_mut().break_phrase();
     if option(Flag::AutoPair) {
@@ -231,19 +240,34 @@ pub(super) unsafe fn handle_char(hwnd: HWND, state: &State, unit: u32) -> bool {
         semicolon_is_code: composing
             && shuangpin.is_some_and(|scheme| yiime_core::semicolon_is_code(scheme, &code)),
     };
-    unsafe { run_key_action(hwnd, state, ch, yiime_core::classify_char(ch, &context)) }
+    unsafe {
+        run_key_action(
+            hwnd,
+            state,
+            ch,
+            numpad,
+            yiime_core::classify_char(ch, &context),
+        )
+    }
 }
 /// Carries out one [`KeyAction`]; true means handled.
-unsafe fn run_key_action(hwnd: HWND, state: &State, ch: char, action: KeyAction) -> bool {
+unsafe fn run_key_action(
+    hwnd: HWND,
+    state: &State,
+    ch: char,
+    numpad: bool,
+    action: KeyAction,
+) -> bool {
     match action {
         KeyAction::Pass => {
             state.learned.borrow_mut().break_phrase();
-            false
+            // The numpad stays half-width.
+            !numpad && unsafe { insert_full_shape(state, ch) }
         }
         KeyAction::FlushThenPass => {
             unsafe { flush_composition(hwnd, state) };
             state.learned.borrow_mut().break_phrase();
-            false
+            !numpad && unsafe { insert_full_shape(state, ch) }
         }
         KeyAction::Ignore => true,
         KeyAction::SubmitChinese => {
@@ -309,7 +333,7 @@ unsafe fn run_key_action(hwnd: HWND, state: &State, ch: char, action: KeyAction)
         }
         // `;` picks the 2nd candidate and `'` the 3rd (Microsoft Wubi).
         KeyAction::Select { index, otherwise } => unsafe {
-            pick(hwnd, state, index) || run_key_action(hwnd, state, ch, *otherwise)
+            pick(hwnd, state, index) || run_key_action(hwnd, state, ch, numpad, *otherwise)
         },
         KeyAction::Pick(index) => {
             unsafe { pick(hwnd, state, index) };
@@ -372,7 +396,8 @@ unsafe fn run_key_action(hwnd: HWND, state: &State, ch: char, action: KeyAction)
         // `[` first character, `]` last character of the first candidate; with a
         // single-character candidate they are plain punctuation.
         KeyAction::CharOfWord { last, otherwise } => unsafe {
-            pick_char_of_word(hwnd, state, last) || run_key_action(hwnd, state, ch, *otherwise)
+            pick_char_of_word(hwnd, state, last)
+                || run_key_action(hwnd, state, ch, numpad, *otherwise)
         },
     }
 }
@@ -451,6 +476,22 @@ pub(super) unsafe extern "system" fn edit_proc(
                 flush_plain(hwnd, state);
             }
             return result;
+        }
+        // Shift+Space: full-width / half-width characters. Auto-repeat does not toggle again.
+        WM_KEYDOWN
+            if w == VK_SPACE as usize
+                && unsafe { GetKeyState(VK_SHIFT as i32) } < 0
+                && unsafe { GetKeyState(VK_CONTROL as i32) } >= 0
+                && unsafe { GetKeyState(VK_MENU as i32) } >= 0 =>
+        {
+            if l & (1 << 30) == 0 {
+                let on = !option(Flag::FullShape);
+                set_option(Flag::FullShape, on);
+                let text = if on { "全角字符" } else { "半角字符" };
+                unsafe { set_status(hwnd, state, Some((text.to_owned(), false))) };
+            }
+            state.swallow_char.set(true);
+            return 0;
         }
         WM_KEYDOWN
             if unsafe { GetKeyState(VK_CONTROL as i32) } < 0

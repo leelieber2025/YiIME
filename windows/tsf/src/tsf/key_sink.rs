@@ -19,6 +19,13 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
             }
             if foreground.as_bool() {
                 self.sync_plain_mode();
+                // Letters are composed in the document here: have the dictionaries ready before
+                // the first key. Other hosts use the draft box and never need them.
+                if !running_in_editor()
+                    && (plain_mode() || !launch::draft_box_usable() || host_is_explorer())
+                {
+                    inline::preload_dictionary();
+                }
             }
             if foreground.as_bool()
                 && let Some(manager) = self.thread_manager.borrow().as_ref()
@@ -85,13 +92,17 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
                 && let Some(text) = self.punctuation(context, key.0)
             {
                 let inserted = self.insert_direct(context, text);
-                if inserted && key.0 == 0xDE {
+                if inserted && key.0 == 0xDE && self.keyboard_open() && !option(Flag::PunctEnglish)
+                {
                     let shift = unsafe { GetKeyState(VK_SHIFT as i32) } < 0;
                     let mut quotes = self.quotes.get();
                     quotes.next(if shift { '"' } else { '\'' });
                     self.quotes.set(quotes);
                 }
-                self.after_digit.set(false);
+                // Full-width digits are inserted here too: `３．５` keeps its point.
+                let shift = unsafe { GetKeyState(VK_SHIFT as i32) } < 0;
+                self.after_digit
+                    .set(!shift && (0x30..=0x39).contains(&key.0));
                 return Ok(inserted.into());
             }
             // Remember digits so a following `.` `:` stays half-width (3.5, 10:30).
@@ -215,6 +226,18 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
                 return Ok(false.into());
             }
             let guid = unsafe { *guid };
+            // A preserved chord may not reach OnKeyDown, so releasing Shift afterwards must not
+            // look like a Shift tap (Shift+Space would also switch to English).
+            self.shift_down.set(None);
+            if guid == SHAPE_KEY
+                && context.as_ref().is_none_or(|context| {
+                    TextService::disabled(context)
+                        || self.es_password()
+                        || self.password_field(context)
+                })
+            {
+                return Ok(false.into());
+            }
             if guid == EDITOR_KEY {
                 self.refresh_editor();
                 let Some(context) = context.as_ref() else {
@@ -267,7 +290,8 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
             let toggled = (guid == TOGGLE_KEY && self.toggle_keyboard_mode())
                 || (guid == PLAIN_KEY && self.toggle_plain_mode())
                 || (guid == PUNCT_KEY && toggle_option(Flag::PunctEnglish))
-                || (guid == TRAD_KEY && toggle_option(Flag::Traditional));
+                || (guid == TRAD_KEY && toggle_option(Flag::Traditional))
+                || (guid == SHAPE_KEY && toggle_option(Flag::FullShape));
             if toggled {
                 self.refresh_mode_button();
             }
