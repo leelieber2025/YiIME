@@ -773,11 +773,11 @@
 9	aaaa	7	蒹葭苍苍	Wubi	true	aaaa
 9	aaaa	8	斯蒂芬斯	Wubi	true	aaaa
 9	aaaa	9	黄芩苷	Wubi	true	aaaa
-9	aaaa	10	㠭	Wubi	true	aaaa
-9	aaaa	11	燕燕莺莺	Wubi	true	aaaa
-9	aaaa	12	营营苟苟	Wubi	true	aaaa
-9	aaaa	13	茹荼攻蓼	Wubi	true	aaaa
-9	aaaa	14	啊啊啊啊	Pinyin	true	kkkk
+9	aaaa	10	燕燕莺莺	Wubi	true	aaaa
+9	aaaa	11	营营苟苟	Wubi	true	aaaa
+9	aaaa	12	茹荼攻蓼	Wubi	true	aaaa
+9	aaaa	13	啊啊啊啊	Pinyin	true	kkkk
+9	aaaa	14	㠭	Wubi	true	aaaa
 9	aaaa	count	14	true
 9	sh	0	相	Wubi	true	sh/shg
 9	sh	1	时候	Abbreviation	true	jfwh
@@ -1335,10 +1335,10 @@
 9	yyyy	21	询谋谘度	Wubi	true	yyyy
 9	yyyy	22	课语讹言	Wubi	true	yyyy
 9	yyyy	23	谆谆诰诫	Wubi	true	yyyy
-9	yyyy	24	𧮦	Wubi	true	yyyy
-9	yyyy	25	讹言谎语	Wubi	true	yyyy
-9	yyyy	26	诓言诈语	Wubi	true	yyyy
-9	yyyy	27	谜言谜语	Wubi	true	yyyy
+9	yyyy	24	讹言谎语	Wubi	true	yyyy
+9	yyyy	25	诓言诈语	Wubi	true	yyyy
+9	yyyy	26	谜言谜语	Wubi	true	yyyy
+9	yyyy	27	𧮦	Wubi	true	yyyy
 9	yyyy	28	隐隐约约	Abbreviation	true	bbxx
 9	yyyy	29	一一一一	Abbreviation	true	gggg
 9	yyyy	30	犹犹豫豫	Abbreviation	true	qqcc
@@ -1995,11 +1995,11 @@
 5	aaaa	7	蒹葭苍苍	Wubi	true	aaaa
 5	aaaa	8	斯蒂芬斯	Wubi	true	aaaa
 5	aaaa	9	黄芩苷	Wubi	true	aaaa
-5	aaaa	10	㠭	Wubi	true	aaaa
-5	aaaa	11	燕燕莺莺	Wubi	true	aaaa
-5	aaaa	12	营营苟苟	Wubi	true	aaaa
-5	aaaa	13	茹荼攻蓼	Wubi	true	aaaa
-5	aaaa	14	啊啊啊啊	Pinyin	true	kkkk
+5	aaaa	10	燕燕莺莺	Wubi	true	aaaa
+5	aaaa	11	营营苟苟	Wubi	true	aaaa
+5	aaaa	12	茹荼攻蓼	Wubi	true	aaaa
+5	aaaa	13	啊啊啊啊	Pinyin	true	kkkk
+5	aaaa	14	㠭	Wubi	true	aaaa
 5	aaaa	count	14	true
 5	sh	0	相	Wubi	true	sh/shg
 5	sh	1	时候	Abbreviation	true	jfwh
@@ -2349,10 +2349,10 @@
 5	yyyy	21	询谋谘度	Wubi	true	yyyy
 5	yyyy	22	课语讹言	Wubi	true	yyyy
 5	yyyy	23	谆谆诰诫	Wubi	true	yyyy
-5	yyyy	24	𧮦	Wubi	true	yyyy
-5	yyyy	25	讹言谎语	Wubi	true	yyyy
-5	yyyy	26	诓言诈语	Wubi	true	yyyy
-5	yyyy	27	谜言谜语	Wubi	true	yyyy
+5	yyyy	24	讹言谎语	Wubi	true	yyyy
+5	yyyy	25	诓言诈语	Wubi	true	yyyy
+5	yyyy	26	谜言谜语	Wubi	true	yyyy
+5	yyyy	27	𧮦	Wubi	true	yyyy
 5	yyyy	28	隐隐约约	Abbreviation	true	bbxx
 5	yyyy	29	一一一一	Abbreviation	true	gggg
 5	yyyy	30	犹犹豫豫	Abbreviation	true	qqcc

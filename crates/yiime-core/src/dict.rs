@@ -292,6 +292,24 @@ struct WubiEntry {
     user: bool,
 }
 
+/// A single Wubi character that is outside the common Unicode planes or outside GB 2312 with
+/// very low/unknown pinyin frequency (e.g. `𥄧` on `hou`, `屷` on `men`, `㠭` on `aaaa`).
+/// Demoted after normal Wubi entries and exact pinyin matches so rare characters never sit at
+/// the front even when `common_only` is off.
+fn is_rare_wubi_char(entry: &WubiEntry) -> bool {
+    if entry.user {
+        return false;
+    }
+    let mut chars = entry.text.chars();
+    let Some(ch) = chars.next().filter(|_| chars.next().is_none()) else {
+        return false;
+    };
+    !is_common_text(&entry.text)
+        || (!is_gb2312_hanzi(ch)
+            && entry.frequency.unwrap_or(0)
+                < COMMON_FREQUENCY_FLOOR.saturating_mul(PINYIN_TABLE_SCALE))
+}
+
 /// Initials matches kept before the wildcard matches of a code with a single `z`.
 const INITIALS_BEFORE_WILDCARD: usize = 2;
 /// The large lexicon counts about three times as high as the Rime pinyin table.
@@ -984,8 +1002,11 @@ impl MixedInput {
             }
         }
         if code.len() == 4 && self.frequency.is_some() {
-            // Stable: equal scores keep the table order.
-            entries.sort_by_key(|entry| std::cmp::Reverse(entry.score));
+            // Stable: rare single characters follow normal entries; equal scores keep table order.
+            entries.sort_by_key(|entry| (is_rare_wubi_char(entry), std::cmp::Reverse(entry.score)));
+        } else {
+            // Keep the standard short-code table order, but move rare single characters to the end.
+            entries.sort_by_key(is_rare_wubi_char);
         }
         entries
     }
@@ -1329,12 +1350,22 @@ impl MixedInput {
             }
         }
         let mut wubi: Vec<Arc<str>> = Vec::new();
+        let mut rare_wubi: Vec<Arc<str>> = Vec::new();
         if !pinyin_only {
-            wubi.extend(self.wubi_ranked(&code).into_iter().map(|entry| entry.text));
+            for entry in self.wubi_ranked(&code) {
+                let demote = is_rare_wubi_char(&entry)
+                    || (prefer_gb2312 && !entry.user && is_non_gb2312_char(&entry.text));
+                if demote {
+                    rare_wubi.push(entry.text);
+                } else {
+                    wubi.push(entry.text);
+                }
+            }
         }
         let exact = !user.is_empty()
             || !imported_user.is_empty()
             || !wubi.is_empty()
+            || !rare_wubi.is_empty()
             || !homophones.is_empty();
         // Only when the code is neither a Wubi code nor a pinyin word.
         let multi_syllable = !wanted.is_empty()
@@ -1386,9 +1417,11 @@ impl MixedInput {
                 push(imported_user, Source::Pinyin, true);
                 push(pinyin[head..].to_vec(), Source::Pinyin, true);
                 push(wubi, Source::Wubi, true);
+                push(rare_wubi, Source::Wubi, true);
             } else {
                 push(pinyin, Source::Pinyin, true);
                 push(wubi, Source::Wubi, true);
+                push(rare_wubi, Source::Wubi, true);
                 push(imported_user, user_source, true);
             }
         } else if !imported_user.is_empty() && user_source == Source::Pinyin {
@@ -1397,9 +1430,11 @@ impl MixedInput {
             push(pinyin[..head].to_vec(), Source::Pinyin, true);
             push(imported_user, Source::Pinyin, true);
             push(pinyin[head..].to_vec(), Source::Pinyin, true);
+            push(rare_wubi, Source::Wubi, true);
         } else {
             push(wubi, Source::Wubi, true);
             push(pinyin, Source::Pinyin, true);
+            push(rare_wubi, Source::Wubi, true);
             push(imported_user, user_source, true);
         }
         if fuzzy {
@@ -1726,7 +1761,7 @@ mod tests {
                 .map(|c| c.text)
                 .collect()
         };
-        assert_eq!(texts("yxyy", false), ["𧦮", "高级语言"]);
+        assert_eq!(texts("yxyy", false), ["高级语言", "𧦮"]);
         assert_eq!(texts("yxyy", true), ["高级语言"]);
         assert_eq!(texts("hen", false), ["很", "鞎", "拫"]);
         assert_eq!(texts("hen", true), ["很"]);

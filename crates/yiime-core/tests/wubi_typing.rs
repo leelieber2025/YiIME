@@ -151,3 +151,42 @@ fn wildcard_candidates_reach_the_first_page() {
     assert_eq!(list("zgr")[..3], ["中国人", "这个人", "整个人"]);
     assert_eq!(list("gz")[0], "工作");
 }
+
+#[test]
+fn rare_wubi_characters_do_not_rank_ahead_of_pinyin() {
+    let list_with = |code: &str, common_only: bool| -> Vec<String> {
+        let mut opts = options();
+        opts.common_only = common_only;
+        let mut composer = Composer::default();
+        composer.set_code(input(), code.into(), &opts, &Learned::default());
+        composer.candidates.into_iter().map(|c| c.text).collect()
+    };
+    // Even with --all-chars (common_only = false), Ext-B / rare Wubi chars go after pinyin.
+    for (code, first, rare) in [
+        ("hou", "后", "𥄧"),
+        ("dui", "对", "𡗜"),
+        ("jiu", "就", "𣌢"),
+        ("men", "们", "屷"),
+        ("tou", "头", "夈"),
+        ("liu", "刘", "眔"),
+        ("shan", "山", "櫖"),
+    ] {
+        let all = list_with(code, false);
+        assert_eq!(
+            all[0],
+            first,
+            "{code} (all): {:?}",
+            &all[..5.min(all.len())]
+        );
+        assert!(all.iter().any(|text| text == rare), "{code} keeps {rare}");
+        let common = list_with(code, true);
+        assert_eq!(
+            common[0],
+            first,
+            "{code} (common): {:?}",
+            &common[..5.min(common.len())]
+        );
+    }
+    // Simplified common_only also demotes non-GB2312 Wubi chars like 佢 on wang.
+    assert_eq!(list_with("wang", true)[0], "网");
+}
