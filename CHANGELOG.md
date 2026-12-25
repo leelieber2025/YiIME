@@ -6,6 +6,14 @@
 
 ## [Unreleased]
 
+## [0.3.6] - 2026-12-24
+
+**升级后请重启电脑。**
+
+### 修复
+
+- 五笔生僻单字不再排在常用字词与精确拼音之前：关闭「只显示常用字」时 `hou`（`𥄧`、`𥅼`）、`dui`、`jiu` 等优先出拼音常用字；开启「只显示常用字」时 `men`（`屷`）、`wang`（`佢`）、`tou`（`夈`）、`liu`（`眔`、`軣`）、`shan`（`櫖`）等不再被非 GB 2312 生僻单字占首位，四码重码里的扩展区生僻字也排在正常词组之后。
+
 ## [0.3.5] - 2026-12-23
 
 **升级后请重启电脑。**
@@ -495,7 +503,8 @@ Linux：
 
 - 命令行工具 `yiime`（`query` 查候选、`translate` 测试翻译），提供 tar.gz 与 .deb。
 
-[Unreleased]: https://github.com/leelieber2025/YiIME/compare/v0.3.5...HEAD
+[Unreleased]: https://github.com/leelieber2025/YiIME/compare/v0.3.6...HEAD
+[0.3.6]: https://github.com/leelieber2025/YiIME/compare/v0.3.5...v0.3.6
 [0.3.5]: https://github.com/leelieber2025/YiIME/compare/v0.3.3...v0.3.5
 [0.3.3]: https://github.com/leelieber2025/YiIME/compare/v0.3.2...v0.3.3
 [0.3.2]: https://github.com/leelieber2025/YiIME/compare/v0.3.1...v0.3.2

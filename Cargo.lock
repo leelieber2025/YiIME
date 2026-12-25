@@ -899,7 +899,7 @@ checksum = "3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc"
 
 [[package]]
 name = "yiime-app"
-version = "0.3.5"
+version = "0.3.6"
 dependencies = [
  "embed-resource",
  "windows-sys 0.61.2",
@@ -908,14 +908,14 @@ dependencies = [
 
 [[package]]
 name = "yiime-cli"
-version = "0.3.5"
+version = "0.3.6"
 dependencies = [
  "yiime-core",
 ]
 
 [[package]]
 name = "yiime-core"
-version = "0.3.5"
+version = "0.3.6"
 dependencies = [
  "serde_json",
  "ureq",
@@ -924,7 +924,7 @@ dependencies = [
 
 [[package]]
 name = "yiime-ffi"
-version = "0.3.5"
+version = "0.3.6"
 dependencies = [
  "serde_json",
  "yiime-core",
@@ -932,7 +932,7 @@ dependencies = [
 
 [[package]]
 name = "yiime-tsf"
-version = "0.3.5"
+version = "0.3.6"
 dependencies = [
  "embed-resource",
  "windows",
