@@ -217,6 +217,10 @@ impl SettingsLayout {
                 "输入记忆：保存翻译过的中文，快捷键找回重新编辑/翻译",
                 m.check_extra,
             ),
+            (
+                "启用划词翻译（全局快捷键，支持 PDF 去空格/换行）",
+                m.check_extra,
+            ),
         ] {
             preferred = preferred.max(m.margin * 2 + text_cx(font, text) + extra);
         }
@@ -514,6 +518,27 @@ impl SettingsLayout {
         place(SETTINGS_HISTORY_KEY, hist_edit_x, y, hist_edit_w, m.edit_h);
         place(SETTINGS_CLEAR_HISTORY, clear_x, y, clear_w, m.btn_h);
         y += m.btn_h.max(m.edit_h) + m.row_gap;
+
+        place(SETTINGS_SELECT_TRANSLATE, left, y, full_w, m.edit_h);
+        y += m.edit_h + m.row_gap;
+
+        let select_label_w = text_cx(font, "划词快捷键") + m.btn_pad;
+        place(
+            LBL_SELECT_KEY,
+            left,
+            y + (m.edit_h - m.label_h) / 2,
+            select_label_w,
+            m.label_h,
+        );
+        let select_edit_x = left + select_label_w + m.gutter / 2;
+        place(
+            SETTINGS_SELECT_KEY,
+            select_edit_x,
+            y,
+            (left + col_w - select_edit_x).max(scale_px(120, dpi)),
+            m.edit_h,
+        );
+        y += m.edit_h + m.row_gap;
 
         let btn_y = y;
         place(SETTINGS_USER_WORDS, left, btn_y, words_w, m.btn_h);
@@ -1100,6 +1125,27 @@ pub(super) unsafe extern "system" fn settings_proc(
                 WS_TABSTOP,
                 SETTINGS_CLEAR_HISTORY,
             );
+            let select_chk = add_control(
+                hwnd,
+                "BUTTON",
+                "启用划词翻译（全局快捷键，支持 PDF 去空格/换行）",
+                BS_AUTOCHECKBOX as u32 | WS_TABSTOP,
+                SETTINGS_SELECT_TRANSLATE,
+            );
+            SendMessageW(
+                select_chk,
+                BM_SETCHECK,
+                option(Flag::SelectTranslate) as usize,
+                0,
+            );
+            add_label(hwnd, "划词快捷键", LBL_SELECT_KEY);
+            add_control(
+                hwnd,
+                "EDIT",
+                &select_translate_key_text(),
+                ES_AUTOHSCROLL as u32 | WS_TABSTOP,
+                SETTINGS_SELECT_KEY,
+            );
             add_control(hwnd, "BUTTON", "用户词库…", WS_TABSTOP, SETTINGS_USER_WORDS);
             add_control(
                 hwnd,
@@ -1322,6 +1368,13 @@ pub(super) unsafe extern "system" fn settings_proc(
                     let history_key = field(SETTINGS_HISTORY_KEY);
                     let history_on =
                         SendMessageW(GetDlgItem(hwnd, SETTINGS_HISTORY), BM_GETCHECK, 0, 0) == 1;
+                    let select_key = field(SETTINGS_SELECT_KEY);
+                    let select_on = SendMessageW(
+                        GetDlgItem(hwnd, SETTINGS_SELECT_TRANSLATE),
+                        BM_GETCHECK,
+                        0,
+                        0,
+                    ) == 1;
                     // Turning history off: confirm, then delete saved history; on cancel the
                     // settings are not saved.
                     let history_has_data = history_path().is_some_and(|path| path.exists());
@@ -1348,13 +1401,21 @@ pub(super) unsafe extern "system" fn settings_proc(
                     } else {
                         settings.validate()
                     };
-                    if parse_hotkey(&hotkey).is_none() || parse_hotkey(&history_key).is_none() {
+                    let parsed_hotkey = parse_hotkey(&hotkey);
+                    let parsed_history = parse_hotkey(&history_key);
+                    let parsed_select = parse_hotkey(&select_key);
+                    if parsed_hotkey.is_none()
+                        || parsed_history.is_none()
+                        || parsed_select.is_none()
+                    {
                         message(
                             hwnd,
                             "快捷键无效：用 + 连接 Ctrl/Shift/Alt 与 Space、字母、数字或 F1～F12，且须含 Ctrl 或 Alt（F 键除外）",
                         );
-                    } else if parse_hotkey(&hotkey) == parse_hotkey(&history_key)
-                        || [parse_hotkey(&hotkey), parse_hotkey(&history_key)]
+                    } else if parsed_hotkey == parsed_history
+                        || parsed_hotkey == parsed_select
+                        || parsed_history == parsed_select
+                        || [parsed_hotkey, parsed_history, parsed_select]
                             .into_iter()
                             .flatten()
                             .any(yiime_core::conflicts_with_builtin)
@@ -1400,10 +1461,12 @@ pub(super) unsafe extern "system" fn settings_proc(
                         let options_ok = set_plain_mode(plain)
                             && OPTIONS.set_plain_toggle_key(&hotkey)
                             && set_option(Flag::HistoryEnabled, history_on)
+                            && set_option(Flag::SelectTranslate, select_on)
                             && OPTIONS.set_page_size(page)
                             && scale_ok
                             && OPTIONS.set_shuangpin(shuangpin)
                             && OPTIONS.set_history_key(&history_key)
+                            && OPTIONS.set_select_translate_key(&select_key)
                             && OPTION_BOXES.iter().all(|(id, _, option_key)| {
                                 let checked =
                                     SendMessageW(GetDlgItem(hwnd, *id), BM_GETCHECK, 0, 0) == 1;
@@ -1446,6 +1509,9 @@ pub(super) unsafe extern "system" fn settings_proc(
                                 state,
                                 Some(("设置已保存，按 Enter 翻译".into(), false)),
                             );
+                        }
+                        if let Err(warn) = select_translate::notify_tray_reload_hotkey(owner) {
+                            message(hwnd, &format!("设置已保存，但{warn}"));
                         }
                         relayout(owner, state);
                         DestroyWindow(hwnd);

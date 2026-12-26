@@ -91,6 +91,12 @@ pub(super) unsafe fn tray_menu(hwnd: HWND) {
         AppendMenuW(
             menu,
             MF_STRING,
+            TRAY_SELECT_TRANSLATE,
+            wide(&format!("划词翻译…\t{}", select_translate_key_text())).as_ptr(),
+        );
+        AppendMenuW(
+            menu,
+            MF_STRING,
             TRAY_HISTORY,
             wide(&format!("输入记忆…\t{}", history_key_text())).as_ptr(),
         );
@@ -113,6 +119,7 @@ pub(super) unsafe fn tray_menu(hwnd: HWND) {
         PostMessageW(hwnd, WM_NULL, 0, 0);
         match command as usize {
             TRAY_SETTINGS => open_settings(hwnd),
+            TRAY_SELECT_TRANSLATE => select_translate::open_select_popup(hwnd, String::new()),
             TRAY_HISTORY => open_history(),
             TRAY_PLAIN | TRAY_TRANSLATE => {
                 set_plain_mode(command as usize == TRAY_PLAIN);

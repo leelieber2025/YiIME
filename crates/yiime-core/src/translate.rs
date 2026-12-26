@@ -1,5 +1,5 @@
 use crate::settings::{ApiSettings, Engine};
-use crate::style::{TranslationStyle, system_prompt};
+use crate::style::{TranslateDirection, TranslationStyle, system_prompt_for};
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
 use std::env;
@@ -508,7 +508,15 @@ fn set_google_blocked(on: bool) {
     *GOOGLE_BLOCKED.lock().unwrap_or_else(|p| p.into_inner()) = on.then(Instant::now);
 }
 
-type CacheKey = (Engine, String, String, TranslationStyle, String, String);
+type CacheKey = (
+    Engine,
+    TranslateDirection,
+    String,
+    String,
+    TranslationStyle,
+    String,
+    String,
+);
 const CACHE_CAP: usize = 128;
 static CACHE: Mutex<TranslationCache> = Mutex::new(TranslationCache::new());
 
@@ -566,7 +574,7 @@ fn cache_hit_status(provider: Engine, llm_slot: Option<usize>) -> String {
     }
 }
 
-fn cache_key(settings: &ApiSettings, source: &str) -> CacheKey {
+fn cache_key(settings: &ApiSettings, direction: TranslateDirection, source: &str) -> CacheKey {
     let profiles = settings
         .llm_profiles()
         .into_iter()
@@ -585,6 +593,7 @@ fn cache_key(settings: &ApiSettings, source: &str) -> CacheKey {
         );
     (
         settings.engine,
+        direction,
         profiles,
         format!(
             "a{}g{}d{}",
@@ -598,9 +607,19 @@ fn cache_key(settings: &ApiSettings, source: &str) -> CacheKey {
     )
 }
 
-/// Translates with the selected engine; if Google (free or Cloud) fails and an LLM is configured,
-/// falls back to the LLM. Recent results are cached; free Google is skipped for a while after 429.
+/// Translates Chinese to English with the selected engine.
 pub fn translate(settings: &ApiSettings, source: &str) -> Outcome {
+    translate_directed(settings, source, TranslateDirection::ZhToEn)
+}
+
+/// Translates with the selected engine in `direction`; if Google (free or Cloud) fails and an LLM
+/// is configured, falls back to the LLM. Recent results are cached; free Google is skipped for a
+/// while after 429.
+pub fn translate_directed(
+    settings: &ApiSettings,
+    source: &str,
+    direction: TranslateDirection,
+) -> Outcome {
     if let Err(e) = settings.check_key_access() {
         return Outcome {
             result: Err(e.to_owned()),
@@ -609,7 +628,7 @@ pub fn translate(settings: &ApiSettings, source: &str) -> Outcome {
             status: None,
         };
     }
-    let key = cache_key(settings, source);
+    let key = cache_key(settings, direction, source);
     let engine = match settings.engine {
         Engine::Azure if settings.azure_key.trim().is_empty() => Engine::GoogleFree,
         other => other,
@@ -638,18 +657,18 @@ pub fn translate(settings: &ApiSettings, source: &str) -> Outcome {
     let mut fallback_hint = None;
     let result = if skip_google {
         provider = Engine::Llm;
-        let (result, hint, slot) = run_llm(settings, source, &mut attempts);
+        let (result, hint, slot) = run_llm(settings, source, direction, &mut attempts);
         fallback_hint = hint;
         llm_slot = slot;
         result
     } else {
         let first = if engine == Engine::Llm {
-            let (result, hint, slot) = run_llm(settings, source, &mut attempts);
+            let (result, hint, slot) = run_llm(settings, source, direction, &mut attempts);
             fallback_hint = hint;
             llm_slot = slot;
             result
         } else {
-            run(settings, engine, source, &mut attempts)
+            run(settings, engine, source, direction, &mut attempts)
         };
         if engine == Engine::GoogleFree {
             let limited = attempts.last().and_then(|a| a.failure.as_deref()) == Some("http 429");
@@ -659,14 +678,20 @@ pub fn translate(settings: &ApiSettings, source: &str) -> Outcome {
         match first {
             Err(error) if fallback && engine != Engine::Llm && llm_ok => {
                 provider = Engine::Llm;
-                let (result, hint, slot) = run_llm(settings, source, &mut attempts);
+                let (result, hint, slot) = run_llm(settings, source, direction, &mut attempts);
                 fallback_hint = hint;
                 llm_slot = slot;
                 result.map_err(|llm| format!("{error}；改用大模型也失败：{llm}"))
             }
             Err(error) if fallback && engine == Engine::Azure && !google_blocked() => {
                 provider = Engine::GoogleFree;
-                let retry = run(settings, Engine::GoogleFree, source, &mut attempts);
+                let retry = run(
+                    settings,
+                    Engine::GoogleFree,
+                    source,
+                    direction,
+                    &mut attempts,
+                );
                 set_google_blocked(
                     attempts.last().and_then(|a| a.failure.as_deref()) == Some("http 429"),
                 );
@@ -791,6 +816,7 @@ fn success_status(
 fn run_llm(
     settings: &ApiSettings,
     source: &str,
+    direction: TranslateDirection,
     attempts: &mut Vec<Attempt>,
 ) -> (Result<String, String>, Option<String>, Option<usize>) {
     let profiles = settings.llm_profiles();
@@ -819,6 +845,7 @@ fn run_llm(
         let mut first_byte = None;
         let result = llm(
             source,
+            direction,
             profile.url.trim(),
             profile.model.trim(),
             profile.key.trim(),
@@ -881,6 +908,7 @@ fn run(
     settings: &ApiSettings,
     engine: Engine,
     source: &str,
+    direction: TranslateDirection,
     attempts: &mut Vec<Attempt>,
 ) -> Result<String, String> {
     let started = Instant::now();
@@ -891,6 +919,7 @@ fn run(
             String::new(),
             azure(
                 source,
+                direction,
                 settings.azure_key.trim(),
                 settings.azure_region.trim(),
                 &mut first_byte,
@@ -900,7 +929,7 @@ fn run(
         Engine::GoogleFree => (
             host_of(GOOGLE_FREE_URL),
             String::new(),
-            google_free(GOOGLE_FREE_URL, source, &mut first_byte, started),
+            google_free(GOOGLE_FREE_URL, source, direction, &mut first_byte, started),
         ),
         Engine::GoogleCloud => (
             host_of(GOOGLE_CLOUD_URL),
@@ -908,6 +937,7 @@ fn run(
             google_cloud(
                 GOOGLE_CLOUD_URL,
                 source,
+                direction,
                 settings.google_key.trim(),
                 &mut first_byte,
                 started,
@@ -918,7 +948,13 @@ fn run(
             (
                 host_of(url),
                 String::new(),
-                deepl(source, settings.deepl_key.trim(), &mut first_byte, started),
+                deepl(
+                    source,
+                    direction,
+                    settings.deepl_key.trim(),
+                    &mut first_byte,
+                    started,
+                ),
             )
         }
         Engine::Llm => (
@@ -926,6 +962,7 @@ fn run(
             settings.model.trim().to_owned(),
             llm(
                 source,
+                direction,
                 settings.url.trim(),
                 settings.model.trim(),
                 settings.key.trim(),
@@ -988,9 +1025,14 @@ fn chunks(text: &str, limit: usize) -> Vec<&str> {
 fn google_free(
     url: &str,
     source: &str,
+    direction: TranslateDirection,
     first_byte: &mut Option<u128>,
     started: Instant,
 ) -> Result<String, Fail> {
+    let (sl, tl) = match direction {
+        TranslateDirection::ZhToEn => ("zh-CN", "en"),
+        TranslateDirection::EnToZh => ("auto", "zh-CN"),
+    };
     let mut out = String::new();
     let mut newline = false;
     for piece in chunks(source, GOOGLE_FREE_CHUNK) {
@@ -1002,8 +1044,8 @@ fn google_free(
             .get(url)
             .timeout(GOOGLE_FREE_TIMEOUT)
             .query("client", "gtx")
-            .query("sl", "zh-CN")
-            .query("tl", "en")
+            .query("sl", sl)
+            .query("tl", tl)
             .query("dt", "t")
             .query("q", piece)
             .call()
@@ -1052,6 +1094,7 @@ fn parse_google_free(json: &Value) -> Result<String, String> {
 /// Azure Translator v3; region is required for regional resources, optional for global.
 fn azure(
     source: &str,
+    direction: TranslateDirection,
     key: &str,
     region: &str,
     first_byte: &mut Option<u128>,
@@ -1064,9 +1107,11 @@ fn azure(
         .post(AZURE_URL)
         .timeout(AZURE_TIMEOUT)
         .query("api-version", "3.0")
-        .query("from", "zh-Hans")
-        .query("to", "en")
         .set("Ocp-Apim-Subscription-Key", key);
+    request = match direction {
+        TranslateDirection::ZhToEn => request.query("from", "zh-Hans").query("to", "en"),
+        TranslateDirection::EnToZh => request.query("to", "zh-Hans"),
+    };
     if !region.is_empty() && !region.eq_ignore_ascii_case("global") {
         request = request.set("Ocp-Apim-Subscription-Region", region);
     }
@@ -1095,9 +1140,10 @@ fn deepl_url(key: &str) -> &'static str {
     }
 }
 
-/// DeepL `/v2/translate`, Chinese to American English.
+/// DeepL `/v2/translate`.
 fn deepl(
     source: &str,
+    direction: TranslateDirection,
     key: &str,
     first_byte: &mut Option<u128>,
     started: Instant,
@@ -1106,15 +1152,22 @@ fn deepl(
         return Err(Fail::new("config", "缺少 DeepL 的 API 密钥"));
     }
     let url = deepl_url(key);
+    let body = match direction {
+        TranslateDirection::ZhToEn => json!({
+            "text": [source],
+            "source_lang": "ZH",
+            "target_lang": "EN-US",
+        }),
+        TranslateDirection::EnToZh => json!({
+            "text": [source],
+            "target_lang": "ZH",
+        }),
+    };
     let response = agent_for(url)
         .post(url)
         .timeout(DEEPL_TIMEOUT)
         .set("Authorization", &format!("DeepL-Auth-Key {key}"))
-        .send_json(json!({
-            "text": [source],
-            "source_lang": "ZH",
-            "target_lang": "EN-US",
-        }))
+        .send_json(body)
         .map_err(http_error)?;
     *first_byte = Some(started.elapsed().as_millis());
     let json: Value = response.into_json().map_err(|_| "DeepL 返回格式不对")?;
@@ -1134,6 +1187,7 @@ fn parse_deepl(json: &Value) -> Result<String, String> {
 fn google_cloud(
     url: &str,
     source: &str,
+    direction: TranslateDirection,
     key: &str,
     first_byte: &mut Option<u128>,
     started: Instant,
@@ -1141,11 +1195,19 @@ fn google_cloud(
     if key.is_empty() {
         return Err(Fail::new("config", "缺少 Google Cloud 翻译的 API 密钥"));
     }
+    let body = match direction {
+        TranslateDirection::ZhToEn => {
+            json!({"q": source, "source": "zh-CN", "target": "en", "format": "text"})
+        }
+        TranslateDirection::EnToZh => {
+            json!({"q": source, "target": "zh-CN", "format": "text"})
+        }
+    };
     let response = agent_for(url)
         .post(url)
         .timeout(GOOGLE_CLOUD_TIMEOUT)
         .set("X-goog-api-key", key)
-        .send_json(json!({"q": source, "source": "zh-CN", "target": "en", "format": "text"}))
+        .send_json(body)
         .map_err(http_error)?;
     *first_byte = Some(started.elapsed().as_millis());
     let json: Value = response
@@ -1204,6 +1266,7 @@ pub fn translate_openai_with(
 ) -> Result<String, String> {
     llm(
         source,
+        TranslateDirection::ZhToEn,
         endpoint.trim(),
         model.trim(),
         key.trim(),
@@ -1222,6 +1285,7 @@ pub fn translate_openai_with(
 #[allow(clippy::too_many_arguments, clippy::result_large_err)]
 fn llm(
     source: &str,
+    direction: TranslateDirection,
     endpoint: &str,
     model: &str,
     key: &str,
@@ -1246,7 +1310,7 @@ fn llm(
         ));
     }
     let messages = json!([
-        {"role": "system", "content": system_prompt(style, custom)},
+        {"role": "system", "content": system_prompt_for(direction, style, custom)},
         {"role": "user", "content": source}
     ]);
     // English is about 1–2 tokens per Chinese character: leave headroom without allowing long
@@ -1916,6 +1980,7 @@ mod tests {
         });
         let failure = llm(
             "你好",
+            TranslateDirection::ZhToEn,
             &url,
             "slow",
             "key",
@@ -2023,7 +2088,15 @@ mod tests {
     #[test]
     fn google_cloud_key_goes_in_a_header_not_the_url() {
         let (url, server) = capture(1, r#"{"data":{"translations":[{"translatedText":"Hi"}]}}"#);
-        let text = google_cloud(&url, "你好", "cloud-secret", &mut None, Instant::now()).unwrap();
+        let text = google_cloud(
+            &url,
+            "你好",
+            TranslateDirection::ZhToEn,
+            "cloud-secret",
+            &mut None,
+            Instant::now(),
+        )
+        .unwrap();
         assert_eq!(text, "Hi");
         let request = server.join().unwrap().remove(0);
         let (head, body) = request.split_once("\r\n\r\n").unwrap();
@@ -2062,7 +2135,14 @@ mod tests {
             pieces.len(),
             r#"[[["Part.","x",null,null,10]],null,"zh-CN"]"#,
         );
-        let text = google_free(&url, &long, &mut None, Instant::now()).unwrap();
+        let text = google_free(
+            &url,
+            &long,
+            TranslateDirection::ZhToEn,
+            &mut None,
+            Instant::now(),
+        )
+        .unwrap();
         let requests = server.join().unwrap();
         assert_eq!(requests.len(), pieces.len());
         assert!(requests.iter().all(|r| r.len() < 16_000));
@@ -2168,7 +2248,7 @@ mod tests {
             engine: Engine::GoogleFree,
             ..ApiSettings::default()
         };
-        let key = cache_key(&settings, "你好");
+        let key = cache_key(&settings, TranslateDirection::ZhToEn, "你好");
         let mut cache = TranslationCache::new();
         // Google failed and the LLM (fallback) answered.
         cache.put(key.clone(), Engine::Llm, "Hello (LLM)".to_owned(), Some(1));
@@ -2188,7 +2268,7 @@ mod tests {
             Some("Hello")
         );
         // A different text or style is a different key.
-        let other = cache_key(&settings, "再见");
+        let other = cache_key(&settings, TranslateDirection::ZhToEn, "再见");
         assert!(cache.get(&other, Engine::GoogleFree, true).is_none());
     }
 
@@ -2198,7 +2278,7 @@ mod tests {
         let mut cache = TranslationCache::new();
         for i in 0..CACHE_CAP + 10 {
             cache.put(
-                cache_key(&settings, &i.to_string()),
+                cache_key(&settings, TranslateDirection::ZhToEn, &i.to_string()),
                 Engine::Llm,
                 i.to_string(),
                 Some(0),
@@ -2207,10 +2287,14 @@ mod tests {
         assert_eq!(cache.entries.len(), CACHE_CAP);
         assert!(
             cache
-                .get(&cache_key(&settings, "0"), Engine::Llm, false)
+                .get(
+                    &cache_key(&settings, TranslateDirection::ZhToEn, "0"),
+                    Engine::Llm,
+                    false,
+                )
                 .is_none()
         );
-        let key = cache_key(&settings, "x");
+        let key = cache_key(&settings, TranslateDirection::ZhToEn, "x");
         cache.put(key.clone(), Engine::Llm, "a".to_owned(), Some(0));
         cache.put(key.clone(), Engine::Llm, "b".to_owned(), Some(0));
         assert_eq!(
@@ -2272,7 +2356,11 @@ mod tests {
         assert!(first.is_err());
         assert!(
             cache
-                .get(&cache_key(&settings, "你好世界"), Engine::GoogleFree, false)
+                .get(
+                    &cache_key(&settings, TranslateDirection::ZhToEn, "你好世界"),
+                    Engine::GoogleFree,
+                    false,
+                )
                 .is_none()
         );
 
@@ -2513,15 +2601,23 @@ Connection: close
         };
         let mut with_azure = empty.clone();
         with_azure.azure_key = "secret-azure-key".into();
-        let a = cache_key(&empty, "你好");
-        let b = cache_key(&with_azure, "你好");
+        let a = cache_key(&empty, TranslateDirection::ZhToEn, "你好");
+        let b = cache_key(&with_azure, TranslateDirection::ZhToEn, "你好");
         assert_ne!(a, b);
         assert!(
             !format!("{b:?}").contains("secret-azure-key"),
             "cache key must not include the secret"
         );
         with_azure.azure_key = "other-azure-key".into();
-        assert_eq!(b, cache_key(&with_azure, "你好"));
+        assert_eq!(
+            b,
+            cache_key(&with_azure, TranslateDirection::ZhToEn, "你好")
+        );
+        assert_ne!(
+            a,
+            cache_key(&empty, TranslateDirection::EnToZh, "你好"),
+            "direction must separate cache entries"
+        );
     }
 
     #[test]

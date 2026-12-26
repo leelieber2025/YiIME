@@ -12,6 +12,8 @@ use std::path::Path;
 
 pub const DEFAULT_URL: &str = "https://api.openai.com/v1/chat/completions";
 pub const DEFAULT_HISTORY_KEY: &str = "Ctrl+Shift+Z";
+/// Default global shortcut for selection translation (avoids ReadOut's Ctrl+Alt+R/X/P/S and YiIME's Ctrl+Alt+T).
+pub const DEFAULT_SELECT_TRANSLATE_KEY: &str = "Ctrl+Alt+D";
 /// Default and allowed range of candidates per page.
 pub const PAGE_SIZE: usize = 9;
 pub const PAGE_SIZE_RANGE: std::ops::RangeInclusive<usize> = 1..=9;
@@ -52,10 +54,12 @@ pub enum Flag {
     CommonOnly,
     /// Full-width letters, digits, symbols and spaces (Shift+Space; off by default).
     FullShape,
+    /// Global selection-translation shortcut enabled (on by default).
+    SelectTranslate,
 }
 
 impl Flag {
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 16] = [
         Self::PlainMode,
         Self::PunctEnglish,
         Self::Traditional,
@@ -71,6 +75,7 @@ impl Flag {
         Self::AutoPair,
         Self::CommonOnly,
         Self::FullShape,
+        Self::SelectTranslate,
     ];
     pub fn name(self) -> &'static str {
         match self {
@@ -89,6 +94,7 @@ impl Flag {
             Self::AutoPair => "AutoPair",
             Self::CommonOnly => "CommonOnly",
             Self::FullShape => "FullShape",
+            Self::SelectTranslate => "SelectTranslate",
         }
     }
     pub fn default_on(self) -> bool {
@@ -100,6 +106,7 @@ impl Flag {
                 | Self::HistoryEnabled
                 | Self::BracketCharPick
                 | Self::CommonOnly
+                | Self::SelectTranslate
         )
     }
 }
@@ -244,6 +251,13 @@ impl<S: OptionStore> Options<S> {
     }
     pub fn set_history_key(&self, text: &str) -> bool {
         self.0.set_string("HistoryKey", text)
+    }
+    /// Global shortcut for selection translation; the default when unset or invalid.
+    pub fn select_translate_key(&self) -> String {
+        self.hotkey("SelectTranslateKey", DEFAULT_SELECT_TRANSLATE_KEY)
+    }
+    pub fn set_select_translate_key(&self, text: &str) -> bool {
+        self.0.set_string("SelectTranslateKey", text)
     }
     fn hotkey(&self, name: &str, default: &str) -> String {
         self.0
@@ -1282,9 +1296,12 @@ mod tests {
             defaults,
             [
                 false, false, false, true, true, true, false, true, false, false, false, true,
-                false, true, false
+                false, true, false, true
             ]
         );
+        assert_eq!(options.select_translate_key(), DEFAULT_SELECT_TRANSLATE_KEY);
+        assert!(options.set_select_translate_key("Ctrl+Alt+Q"));
+        assert_eq!(options.select_translate_key(), "Ctrl+Alt+Q");
         assert_eq!(options.toggle(Flag::Learn), Some(true));
         assert!(options.flag(Flag::Learn));
         assert_eq!(options.page_size(), 9);

@@ -6,6 +6,16 @@
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-25
+
+**升级后请重启电脑。**
+
+### 新增
+
+- 全局划词翻译（中英互译）：选中任意应用或 PDF 中的文字后按全局快捷键（默认 `Ctrl+Alt+D`，可在设置窗口修改或关闭）弹出轻量翻译浮窗，自动识别中译英或英译中，并直接复用设置中的翻译引擎、密钥、风格与备用模型配置。
+- PDF 文本清理（参考 ReadOut）：自动修复英文跨行连字符断词与连字、合并段落内多余换行、过滤孤立页码，并去除中文 PDF 字间与标点间的多余空格；翻译浮窗内可随时切换翻译方向、开关 PDF 清理、编辑原文后 `Ctrl+Enter` 重译、一键复制译文或按 `Esc` 关闭。
+- 托盘菜单新增「划词翻译…」入口，可直接打开浮窗粘贴文本翻译。
+
 ## [0.3.6] - 2026-12-24
 
 **升级后请重启电脑。**
@@ -503,7 +513,8 @@ Linux：
 
 - 命令行工具 `yiime`（`query` 查候选、`translate` 测试翻译），提供 tar.gz 与 .deb。
 
-[Unreleased]: https://github.com/leelieber2025/YiIME/compare/v0.3.6...HEAD
+[Unreleased]: https://github.com/leelieber2025/YiIME/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/leelieber2025/YiIME/compare/v0.3.6...v0.4.0
 [0.3.6]: https://github.com/leelieber2025/YiIME/compare/v0.3.5...v0.3.6
 [0.3.5]: https://github.com/leelieber2025/YiIME/compare/v0.3.3...v0.3.5
 [0.3.3]: https://github.com/leelieber2025/YiIME/compare/v0.3.2...v0.3.3

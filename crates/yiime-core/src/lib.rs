@@ -31,6 +31,7 @@ mod keys;
 mod learn;
 mod reload;
 mod request;
+mod selection;
 mod service;
 mod settings;
 mod shuangpin;
@@ -80,6 +81,7 @@ pub use learn::{
 };
 pub use reload::{FileStamp, SettingsStamp, UserWordsReloader};
 pub use request::RequestGate;
+pub use selection::{clean_pdf_text, detect_direction, normalize_ligatures};
 pub use service::{
     APP_WINDOW_CLASS, Activation, BACKOFF_RESET, BoxView, CommitIdentity, CommitReply,
     CommitTarget, DUPLICATE_COMMIT_MS, EMPTY_BOX_GRACE_MS, FIRST_BACKOFF, FieldScope,
@@ -96,16 +98,17 @@ pub use service::{
     shift_keeps_mode, shift_tap_action, startup_state,
 };
 pub use settings::{
-    AZURE_KEY_FILE, ApiSettings, DEFAULT_HISTORY_KEY, DEFAULT_URL, Engine, Flag, GOOGLE_KEY_FILE,
-    KEY_FILE, LEGACY_MIGRATION_MARKER, LLM_PROFILE_COUNT, LlmProfile, MemoryStore, OptionStore,
-    Options, PAGE_SIZE, PAGE_SIZE_RANGE, PlainSealer, SETTINGS_BROKEN, SETTINGS_FILE, Sealer,
-    UI_SCALE, UI_SCALES, UNKNOWN_ENGINE, USER_WORDS_FILE, default_disable_thinking,
-    llm_backup_hint, llm_url_allowed, parse_page_size, plain_cell, scaled_dpi, ui_scale_to_write,
+    AZURE_KEY_FILE, ApiSettings, DEFAULT_HISTORY_KEY, DEFAULT_SELECT_TRANSLATE_KEY, DEFAULT_URL,
+    Engine, Flag, GOOGLE_KEY_FILE, KEY_FILE, LEGACY_MIGRATION_MARKER, LLM_PROFILE_COUNT,
+    LlmProfile, MemoryStore, OptionStore, Options, PAGE_SIZE, PAGE_SIZE_RANGE, PlainSealer,
+    SETTINGS_BROKEN, SETTINGS_FILE, Sealer, UI_SCALE, UI_SCALES, UNKNOWN_ENGINE, USER_WORDS_FILE,
+    default_disable_thinking, llm_backup_hint, llm_url_allowed, parse_page_size, plain_cell,
+    scaled_dpi, ui_scale_to_write,
 };
 pub use shuangpin::Shuangpin;
 #[cfg(feature = "engine")]
 pub use special::{LocalDateTime, local_now, special_candidates, special_candidates_at};
-pub use style::{TranslationStyle, system_prompt};
+pub use style::{TranslateDirection, TranslationStyle, system_prompt, system_prompt_for};
 #[cfg(feature = "engine")]
 pub use text::to_traditional;
 pub use text::{
@@ -114,5 +117,6 @@ pub use text::{
 };
 #[cfg(feature = "translate")]
 pub use translate::{
-    Attempt, Outcome, prewarm, translate, translate_openai, translate_openai_with,
+    Attempt, Outcome, prewarm, translate, translate_directed, translate_openai,
+    translate_openai_with,
 };

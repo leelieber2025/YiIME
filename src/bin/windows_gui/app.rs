@@ -6,6 +6,7 @@ mod candidate_draw;
 mod history;
 mod ipc;
 mod key;
+mod select_translate;
 use candidate::{create_font, paint, relayout, scaled_line_h};
 use ipc::{notify_tsf_ready, send_tsf_english, send_tsf_held, send_tsf_text, watch_tsf_owner};
 use key::{edit_proc, handle_char, insert_text, pick, set_code};
@@ -125,12 +126,16 @@ const LBL_PAGE_SIZE: i32 = 251;
 const LBL_UI_SCALE: i32 = 254;
 const LBL_SCHEME: i32 = 252;
 const LBL_HISTORY_KEY: i32 = 253;
+const SETTINGS_SELECT_TRANSLATE: i32 = 255;
+const SETTINGS_SELECT_KEY: i32 = 256;
+const LBL_SELECT_KEY: i32 = 257;
 const ID_OK: i32 = 1;
 const ID_CANCEL: i32 = 2;
 const TRAY_SETTINGS: usize = 1;
 const TRAY_EXIT: usize = 2;
 const TRAY_PLAIN: usize = 3;
 const TRAY_TRANSLATE: usize = 5;
+const TRAY_SELECT_TRANSLATE: usize = 6;
 /// Polls the mode (also changed by IME shortcuts and the taskbar button) to refresh the tray
 /// tooltip, and retries switching to the large lexicon if it arrived mid-composition.
 const TRAY_TIMER: usize = 7;
@@ -186,6 +191,12 @@ const WM_TSF_WATCH_FAILED: u32 = WM_APP + 17;
 const WM_IMPORT_DONE: u32 = WM_APP + 18;
 /// Background lexicon load failed (`wParam == 1` if missing / permanent, `0` if transient).
 const WM_FULL_INPUT_ERROR: u32 = WM_APP + 19;
+/// Background selection capture (Ctrl+C) finished: open/update the selection-translate popup.
+const WM_SELECT_CAPTURED: u32 = WM_APP + 20;
+/// Background selection translation finished.
+const WM_SELECT_TRANSLATED: u32 = WM_APP + 21;
+/// Re-register the global selection-translate hotkey after settings change.
+const WM_RELOAD_SELECT_HOTKEY: u32 = WM_APP + 22;
 /// Tray (portable) and TSF editor instances use different titles so each can find its single
 /// instance.
 const TRAY_TITLE: &str = yiime_core::TRAY_WINDOW_TITLE;
@@ -605,6 +616,9 @@ fn plain_toggle_text() -> String {
 }
 fn history_key_text() -> String {
     OPTIONS.history_key()
+}
+fn select_translate_key_text() -> String {
+    OPTIONS.select_translate_key()
 }
 /// Current options, read from the registry each time so changes from TSF or the settings window
 /// apply at once.
@@ -2654,11 +2668,26 @@ unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM
                 && unsafe { IsWindowVisible(hwnd) } == 0
                 && state.settings_window.get().is_null()
                 && !history::is_history_open()
+                && !select_translate::is_select_open()
                 // A draft kept for an application left mid-translation would be lost.
                 && !state.receipts.borrow().iter().any(|p| p.stash.is_some())
             {
                 unsafe { DestroyWindow(hwnd) };
             }
+            0
+        }
+        WM_HOTKEY if w == select_translate::HOTKEY_ID_SELECT as usize => {
+            select_translate::trigger_selection_capture(hwnd);
+            0
+        }
+        WM_SELECT_CAPTURED => {
+            unsafe {
+                select_translate::on_selection_captured(hwnd);
+            }
+            0
+        }
+        WM_RELOAD_SELECT_HOTKEY => {
+            let _ = unsafe { select_translate::register_select_hotkey(hwnd) };
             0
         }
         WM_TRANSLATED => {
@@ -2717,6 +2746,8 @@ unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM
             unsafe {
                 let ptr = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut State;
                 if ptr.is_null() || !(*ptr).tsf_service {
+                    select_translate::unregister_select_hotkey(hwnd);
+                    select_translate::close_select_popup();
                     let data = tray_data(hwnd);
                     Shell_NotifyIconW(NIM_DELETE, &data);
                     let icon = TRAY_ICON.swap(0, Ordering::Relaxed);
@@ -2906,6 +2937,7 @@ unsafe fn create(hwnd: HWND) -> LRESULT {
                 ),
             );
             SetTimer(hwnd, TRAY_TIMER, 2000, None);
+            let _ = select_translate::register_select_hotkey(hwnd);
         }
     }
     0
@@ -3058,6 +3090,17 @@ pub fn run() {
             ..std::mem::zeroed()
         };
         RegisterClassW(&wc);
+        let select_class = wide(select_translate::SELECT_CLASS);
+        let wc = WNDCLASSW {
+            lpfnWndProc: Some(select_translate::select_proc),
+            hIcon: app_icon(GetSystemMetrics(SM_CXICON)),
+            hInstance: instance,
+            lpszClassName: select_class.as_ptr(),
+            hCursor: LoadCursorW(null_mut(), IDC_ARROW),
+            hbrBackground: (COLOR_BTNFACE as usize + 1) as _,
+            ..std::mem::zeroed()
+        };
+        RegisterClassW(&wc);
         let hwnd = CreateWindowExW(
             WS_EX_TOPMOST | WS_EX_TOOLWINDOW,
             class.as_ptr(),
@@ -3143,6 +3186,10 @@ pub fn run() {
             heartbeat();
             let settings = state_of(hwnd).map_or(null_mut(), |state| state.settings_window.get());
             if !settings.is_null() && IsDialogMessageW(settings, &msg) != 0 {
+                continue;
+            }
+            let select = select_translate::select_window();
+            if !select.is_null() && IsDialogMessageW(select, &msg) != 0 {
                 continue;
             }
             TranslateMessage(&msg);
