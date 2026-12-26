@@ -147,11 +147,9 @@ fn is_list_item(line: &str) -> bool {
         }
         return false;
     }
-    if first.is_ascii_alphabetic()
-        && let Some(mark) = chars.next()
-        && matches!(mark, '.' | ')')
-    {
-        return chars.next().is_some_and(char::is_whitespace);
+    if first.is_ascii_alphabetic() {
+        return matches!(chars.next(), Some('.' | ')'))
+            && chars.next().is_some_and(char::is_whitespace);
     }
     false
 }
