@@ -34,6 +34,12 @@ Versions with `-rc.N` are release candidates (marked pre-release). Verify downlo
 - Import Sogou `.scel` and Sogou/QQ text word lists into the user dictionary.
 - Translation: Azure Translator (default; free Google Translate when no Azure key), free Google,
   Google Cloud, DeepL, or any OpenAI-compatible LLM. Fallback to another service is off by default.
+- Global selection translation (Chinese ↔ English, PDF text cleanup): select text in any app or PDF
+  reader and press the global shortcut (default **Ctrl+Alt+D**, customizable or toggleable in
+  Settings) to open a lightweight translation popup using your configured translation engine and
+  style. Preserves your clipboard, repairs PDF hyphenated line breaks/ligatures and removes stray
+  PDF spaces between Chinese characters, and supports flipping direction, editing/re-translating
+  (`Ctrl+Enter`), one-click copy, and `Esc` to close.
 - Common-characters filter (on by default): rare CJK extension characters are hidden and
   non-GB 2312 single characters (mostly Traditional forms) rank last for Simplified output.
 - Optional learning with time decay (off by default on Windows, encrypted with DPAPI; macOS beta
