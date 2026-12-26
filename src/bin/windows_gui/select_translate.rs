@@ -447,7 +447,7 @@ unsafe fn create_popup_font(dpi: u32) -> HFONT {
     let mut lf: LOGFONTW = unsafe { std::mem::zeroed() };
     lf.lfHeight = -scale_px(14, dpi);
     lf.lfWeight = 400;
-    lf.lfQuality = CLEARTYPE_QUALITY as u8;
+    lf.lfQuality = CLEARTYPE_QUALITY;
     for (dst, src) in lf
         .lfFaceName
         .iter_mut()
