@@ -1634,3 +1634,77 @@ unsafe fn import_dictionary(hwnd: HWND, owner: HWND, state: &State) {
         }
     });
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::BTreeSet;
+
+    /// Every control created in the settings window (`WM_CREATE`).
+    fn settings_dialog_control_ids() -> Vec<i32> {
+        let mut ids = vec![
+            ID_OK,
+            ID_CANCEL,
+            SETTINGS_STYLE,
+            SETTINGS_CUSTOM,
+            SETTINGS_PLAIN,
+            SETTINGS_HOTKEY,
+            SETTINGS_USER_WORDS,
+            SETTINGS_HISTORY,
+            SETTINGS_HISTORY_KEY,
+            SETTINGS_CLEAR_HISTORY,
+            SETTINGS_PAGE_SIZE,
+            SETTINGS_UI_SCALE,
+            SETTINGS_ENGINE,
+            SETTINGS_GOOGLE_KEY,
+            SETTINGS_AZURE_KEY,
+            SETTINGS_AZURE_REGION,
+            SETTINGS_DEEPL_KEY,
+            SETTINGS_FALLBACK,
+            SETTINGS_SCHEME,
+            SETTINGS_IMPORT,
+            SETTINGS_LLM_UP,
+            SETTINGS_LLM_DOWN,
+            SETTINGS_SELECT_TRANSLATE,
+            SETTINGS_SELECT_KEY,
+            LBL_ENGINE,
+            LBL_GOOGLE_KEY,
+            LBL_AZURE_KEY,
+            LBL_AZURE_REGION,
+            LBL_DEEPL,
+            LBL_STYLE,
+            LBL_CUSTOM,
+            LBL_HOTKEY,
+            LBL_PAGE_SIZE,
+            LBL_UI_SCALE,
+            LBL_SCHEME,
+            LBL_HISTORY_KEY,
+            LBL_SELECT_KEY,
+        ];
+        ids.extend(OPTION_BOXES.iter().map(|(id, _, _)| *id));
+        for group in [
+            SETTINGS_LLM_URL,
+            SETTINGS_LLM_MODEL,
+            SETTINGS_LLM_KEY,
+            SETTINGS_LLM_THINK,
+            SETTINGS_LLM_TAB,
+            LBL_LLM_URL,
+            LBL_LLM_MODEL,
+            LBL_LLM_KEY,
+        ] {
+            ids.extend(group);
+        }
+        ids
+    }
+
+    #[test]
+    fn settings_dialog_control_ids_are_unique() {
+        let ids = settings_dialog_control_ids();
+        let unique: BTreeSet<i32> = ids.iter().copied().collect();
+        assert_eq!(
+            unique.len(),
+            ids.len(),
+            "duplicate settings dialog control IDs: {ids:?}"
+        );
+    }
+}

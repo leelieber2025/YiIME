@@ -126,9 +126,10 @@ const LBL_PAGE_SIZE: i32 = 251;
 const LBL_UI_SCALE: i32 = 254;
 const LBL_SCHEME: i32 = 252;
 const LBL_HISTORY_KEY: i32 = 253;
-const SETTINGS_SELECT_TRANSLATE: i32 = 255;
-const SETTINGS_SELECT_KEY: i32 = 256;
-const LBL_SELECT_KEY: i32 = 257;
+// 280–282: 255–257 are the second LLM profile's URL / model / key controls.
+const SETTINGS_SELECT_TRANSLATE: i32 = 280;
+const SETTINGS_SELECT_KEY: i32 = 281;
+const LBL_SELECT_KEY: i32 = 282;
 const ID_OK: i32 = 1;
 const ID_CANCEL: i32 = 2;
 const TRAY_SETTINGS: usize = 1;
