@@ -5,9 +5,8 @@ use std::time::{Duration, Instant};
 use windows_sys::Win32::Foundation::GlobalFree;
 use windows_sys::Win32::Graphics::Gdi::LOGFONTW;
 use windows_sys::Win32::System::DataExchange::{
-    CloseClipboard, CountClipboardFormats, EmptyClipboard, GetClipboardData,
-    GetClipboardSequenceNumber, IsClipboardFormatAvailable, OpenClipboard,
-    RegisterClipboardFormatW, SetClipboardData,
+    CloseClipboard, CountClipboardFormats, EmptyClipboard, EnumClipboardFormats, GetClipboardData,
+    GetClipboardSequenceNumber, IsClipboardFormatAvailable, OpenClipboard, SetClipboardData,
 };
 use windows_sys::Win32::System::Memory::{
     GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock,
@@ -31,22 +30,29 @@ const SEL_COPY: i32 = 407;
 const SEL_CLOSE: i32 = 408;
 
 const CF_UNICODETEXT: u32 = 13;
-const SAVED_FORMATS: [u32; 4] = [CF_UNICODETEXT, 8, 15, 17];
-const SAVED_FORMAT_NAMES: [&str; 7] = [
-    "HTML Format",
-    "Rich Text Format",
-    "PNG",
-    "CanIncludeInClipboardHistory",
-    "CanUploadToCloudClipboard",
-    "ExcludeClipboardContentFromMonitorProcessing",
-    "Clipboard Viewer Ignore",
-];
+const CF_BITMAP: u32 = 2;
+const CF_METAFILEPICT: u32 = 3;
+const CF_PALETTE: u32 = 9;
+const CF_ENHMETAFILE: u32 = 14;
+const CF_OWNERDISPLAY: u32 = 0x80;
+const CF_DSPBITMAP: u32 = 0x82;
+const CF_DSPMETAFILEPICT: u32 = 0x83;
+const CF_DSPENHMETAFILE: u32 = 0x8E;
+const CF_GDIOBJFIRST: u32 = 0x0300;
+const CF_GDIOBJLAST: u32 = 0x03FF;
+const CF_DIB: u32 = 8;
+const CF_DIBV5: u32 = 17;
 const SAVED_BYTES_MAX: usize = 32 * 1024 * 1024;
 const VK_C: u16 = 0x43;
 
 static CAPTURING: AtomicBool = AtomicBool::new(false);
 static CAPTURED_TEXT: Mutex<Option<String>> = Mutex::new(None);
-static TRANSLATE_RESULT: Mutex<Option<SelectReply>> = Mutex::new(None);
+/// Finished translation replies not yet shown. A queue, so a late older reply can never
+/// overwrite a newer one before the popup reads it.
+static TRANSLATE_RESULT: Mutex<Vec<SelectReply>> = Mutex::new(Vec::new());
+
+/// `(modifiers, vk)` of the selection-translation hotkey currently registered on the tray window.
+static REGISTERED_SELECT_HOTKEY: Mutex<Option<(u32, u32)>> = Mutex::new(None);
 
 struct SelectReply {
     request_id: u64,
@@ -60,6 +66,10 @@ struct PopupState {
     direction: TranslateDirection,
     pdf_clean: bool,
     request_id: u64,
+    /// Source text last written into the source box by the popup itself (CRLF line endings).
+    auto_source: String,
+    /// The user flipped the direction with the direction button; keep it until a new selection arrives.
+    manual_direction: bool,
 }
 
 thread_local! {
@@ -84,12 +94,27 @@ pub(super) unsafe fn close_select_popup() {
     }
 }
 
-/// Registers (or unregisters when disabled) the global selection-translation hotkey on `hwnd`.
-pub(super) unsafe fn register_select_hotkey(hwnd: HWND) -> Result<(), String> {
-    unsafe {
-        UnregisterHotKey(hwnd, HOTKEY_ID_SELECT);
+fn registered_select_hotkey() -> Option<(u32, u32)> {
+    REGISTERED_SELECT_HOTKEY.lock().ok().and_then(|slot| *slot)
+}
+
+fn set_registered_select_hotkey(value: Option<(u32, u32)>) {
+    if let Ok(mut slot) = REGISTERED_SELECT_HOTKEY.lock() {
+        *slot = value;
     }
+}
+
+/// Registers (or unregisters when disabled) the global selection-translation hotkey on `hwnd`.
+///
+/// If the new shortcut cannot be registered (for example another program owns it), the previously
+/// working shortcut is registered again so the feature keeps working.
+pub(super) unsafe fn register_select_hotkey(hwnd: HWND) -> Result<(), String> {
+    let previous = registered_select_hotkey();
     if !option(Flag::SelectTranslate) {
+        unsafe {
+            UnregisterHotKey(hwnd, HOTKEY_ID_SELECT);
+        }
+        set_registered_select_hotkey(None);
         return Ok(());
     }
     let key_text = select_translate_key_text();
@@ -106,18 +131,36 @@ pub(super) unsafe fn register_select_hotkey(hwnd: HWND) -> Result<(), String> {
     if hotkey.alt {
         mods |= MOD_ALT;
     }
-    if unsafe { RegisterHotKey(hwnd, HOTKEY_ID_SELECT, mods, hotkey.vk as u32) } == 0 {
-        let msg = format!("划词翻译快捷键 {key_text} 注册失败，可能与其他程序冲突");
-        service_log(&msg);
-        return Err(msg);
+    let wanted = (mods, hotkey.vk as u32);
+    if previous == Some(wanted) {
+        // Already registered on this window; registering it again would fail.
+        return Ok(());
     }
-    Ok(())
+    unsafe {
+        UnregisterHotKey(hwnd, HOTKEY_ID_SELECT);
+    }
+    set_registered_select_hotkey(None);
+    if unsafe { RegisterHotKey(hwnd, HOTKEY_ID_SELECT, wanted.0, wanted.1) } != 0 {
+        set_registered_select_hotkey(Some(wanted));
+        return Ok(());
+    }
+    let mut msg = format!("划词翻译快捷键 {key_text} 注册失败，可能与其他程序冲突");
+    if let Some((prev_mods, prev_vk)) = previous {
+        let restored = unsafe { RegisterHotKey(hwnd, HOTKEY_ID_SELECT, prev_mods, prev_vk) } != 0;
+        if restored {
+            set_registered_select_hotkey(Some((prev_mods, prev_vk)));
+            msg.push_str("，已保留原快捷键");
+        }
+    }
+    service_log(&msg);
+    Err(msg)
 }
 
 pub(super) unsafe fn unregister_select_hotkey(hwnd: HWND) {
     unsafe {
         UnregisterHotKey(hwnd, HOTKEY_ID_SELECT);
     }
+    set_registered_select_hotkey(None);
 }
 
 /// Notifies the running tray instance (if any) to reload the global hotkey after settings change.
@@ -180,50 +223,93 @@ fn read_clipboard_text(retries: usize) -> String {
     text
 }
 
+/// Clipboard formats whose handle is not global memory (GDI objects or special handles);
+/// they must not be read with `GlobalSize` / `GlobalLock`.
+fn is_non_hglobal_format(kind: u32) -> bool {
+    matches!(
+        kind,
+        CF_BITMAP
+            | CF_METAFILEPICT
+            | CF_PALETTE
+            | CF_ENHMETAFILE
+            | CF_OWNERDISPLAY
+            | CF_DSPBITMAP
+            | CF_DSPMETAFILEPICT
+            | CF_DSPENHMETAFILE
+    ) || (CF_GDIOBJFIRST..=CF_GDIOBJLAST).contains(&kind)
+}
+
+/// Copies one global-memory clipboard format. `Ok(None)` when the format has no data.
+unsafe fn copy_clipboard_format(kind: u32) -> Result<Option<Vec<u8>>, ()> {
+    let handle = unsafe { GetClipboardData(kind) };
+    if handle.is_null() {
+        return Ok(None);
+    }
+    let size = unsafe { GlobalSize(handle) };
+    if size == 0 {
+        return Ok(None);
+    }
+    let ptr = unsafe { GlobalLock(handle) } as *const u8;
+    if ptr.is_null() {
+        return Err(());
+    }
+    let bytes = unsafe { std::slice::from_raw_parts(ptr, size) }.to_vec();
+    unsafe {
+        GlobalUnlock(handle);
+    }
+    Ok(Some(bytes))
+}
+
+/// Saves every restorable clipboard format (text, images as DIB, files, HTML/RTF, and private
+/// application formats such as Office data, as long as they are global memory).
 fn save_clipboard(hwnd: HWND) -> Option<Vec<(u32, Vec<u8>)>> {
     if !open_clipboard_retry(hwnd, 6) {
+        service_log("划词翻译：无法打开剪贴板保存原内容");
         return None;
     }
     let saved = unsafe {
         if CountClipboardFormats() == 0 {
             Some(Vec::new())
         } else {
-            let mut formats: Vec<u32> = SAVED_FORMATS.to_vec();
-            for name in SAVED_FORMAT_NAMES {
-                let id = RegisterClipboardFormatW(wide(name).as_ptr());
-                if id != 0 {
-                    formats.push(id);
+            let mut formats: Vec<u32> = Vec::new();
+            let mut kind = EnumClipboardFormats(0);
+            while kind != 0 {
+                formats.push(kind);
+                kind = EnumClipboardFormats(kind);
+            }
+            // A bitmap may only be stored as CF_BITMAP; ask for the synthesized DIB so it can be restored.
+            if formats.contains(&CF_BITMAP) || formats.contains(&CF_DSPBITMAP) {
+                if !formats.contains(&CF_DIB) && IsClipboardFormatAvailable(CF_DIB) != 0 {
+                    formats.push(CF_DIB);
+                }
+                if !formats.contains(&CF_DIBV5) && IsClipboardFormatAvailable(CF_DIBV5) != 0 {
+                    formats.push(CF_DIBV5);
                 }
             }
             let mut out = Vec::new();
             let mut total = 0usize;
-            let mut overflow = false;
+            let mut failed = false;
             for kind in formats {
-                if IsClipboardFormatAvailable(kind) == 0 {
+                if is_non_hglobal_format(kind) {
                     continue;
                 }
-                let handle = GetClipboardData(kind);
-                if handle.is_null() {
-                    continue;
+                match copy_clipboard_format(kind) {
+                    Ok(Some(bytes)) => {
+                        total = total.saturating_add(bytes.len());
+                        if total > SAVED_BYTES_MAX {
+                            failed = true;
+                            break;
+                        }
+                        out.push((kind, bytes));
+                    }
+                    Ok(None) => {}
+                    Err(()) => {
+                        failed = true;
+                        break;
+                    }
                 }
-                let size = GlobalSize(handle);
-                if size == 0 {
-                    continue;
-                }
-                total = total.saturating_add(size);
-                if total > SAVED_BYTES_MAX {
-                    overflow = true;
-                    break;
-                }
-                let ptr = GlobalLock(handle) as *const u8;
-                if ptr.is_null() {
-                    continue;
-                }
-                let bytes = std::slice::from_raw_parts(ptr, size).to_vec();
-                GlobalUnlock(handle);
-                out.push((kind, bytes));
             }
-            if overflow || out.is_empty() {
+            if failed || out.is_empty() {
                 None
             } else {
                 Some(out)
@@ -232,6 +318,9 @@ fn save_clipboard(hwnd: HWND) -> Option<Vec<(u32, Vec<u8>)>> {
     };
     unsafe {
         CloseClipboard();
+    }
+    if saved.is_none() {
+        service_log("划词翻译：原剪贴板内容无法备份，取词后将不恢复");
     }
     saved
 }
@@ -546,7 +635,7 @@ unsafe fn start_translation(hwnd: HWND) {
     std::thread::spawn(move || {
         let outcome = yiime_core::translate_directed(&settings, &trimmed, direction);
         if let Ok(mut slot) = TRANSLATE_RESULT.lock() {
-            *slot = Some(SelectReply {
+            slot.push(SelectReply {
                 request_id,
                 outcome,
             });
@@ -573,9 +662,47 @@ unsafe fn apply_source_from_raw(hwnd: HWND) {
         }
         (prepared, ps.direction)
     });
+    let shown = to_crlf(&text);
+    POPUP_STATE.with(|cell| {
+        if let Some(ps) = cell.borrow_mut().as_mut() {
+            ps.auto_source = shown.clone();
+        }
+    });
     unsafe {
         set_text(GetDlgItem(hwnd, SEL_DIR_BTN), &format!("{} ⇄", dir.label()));
-        set_text(GetDlgItem(hwnd, SEL_SOURCE), &to_crlf(&text));
+        set_text(GetDlgItem(hwnd, SEL_SOURCE), &shown);
+    }
+}
+
+/// Like [`apply_source_from_raw`], but keeps a direction the user chose manually.
+unsafe fn apply_source_from_raw_keep_direction(hwnd: HWND) {
+    let manual =
+        POPUP_STATE.with(|cell| cell.borrow().as_ref().is_some_and(|ps| ps.manual_direction));
+    if !manual {
+        unsafe {
+            apply_source_from_raw(hwnd);
+        }
+        return;
+    }
+    let text = POPUP_STATE.with(|cell| {
+        let guard = cell.borrow();
+        let Some(ps) = guard.as_ref() else {
+            return String::new();
+        };
+        if ps.pdf_clean {
+            clean_pdf_text(&ps.raw_text)
+        } else {
+            normalize_ligatures(&ps.raw_text).trim().to_owned()
+        }
+    });
+    let shown = to_crlf(&text);
+    POPUP_STATE.with(|cell| {
+        if let Some(ps) = cell.borrow_mut().as_mut() {
+            ps.auto_source = shown.clone();
+        }
+    });
+    unsafe {
+        set_text(GetDlgItem(hwnd, SEL_SOURCE), &shown);
     }
 }
 
@@ -631,6 +758,8 @@ pub(super) unsafe fn open_select_popup(owner_tray: HWND, raw_text: String) {
                 direction: TranslateDirection::EnToZh,
                 pdf_clean: true,
                 request_id: 0,
+                auto_source: String::new(),
+                manual_direction: false,
             });
         });
 
@@ -662,6 +791,7 @@ pub(super) unsafe fn open_select_popup(owner_tray: HWND, raw_text: String) {
         if let Some(ps) = cell.borrow_mut().as_mut() {
             ps.owner_tray = owner_tray;
             ps.raw_text = raw_text;
+            ps.manual_direction = false;
         }
     });
 
@@ -858,28 +988,30 @@ pub(super) unsafe extern "system" fn select_proc(
             0
         }
         WM_SELECT_TRANSLATED => {
-            let reply = TRANSLATE_RESULT
+            let replies: Vec<SelectReply> = TRANSLATE_RESULT
                 .lock()
-                .ok()
-                .and_then(|mut slot| slot.take());
+                .map(|mut slot| std::mem::take(&mut *slot))
+                .unwrap_or_default();
+            let current_id =
+                POPUP_STATE.with(|cell| cell.borrow().as_ref().map_or(0, |ps| ps.request_id));
+            let reply = replies
+                .into_iter()
+                .rev()
+                .find(|reply| reply.request_id == current_id);
             if let Some(reply) = reply {
-                let current_id =
-                    POPUP_STATE.with(|cell| cell.borrow().as_ref().map_or(0, |ps| ps.request_id));
-                if reply.request_id == current_id {
-                    match reply.outcome.result {
-                        Ok(translated) => unsafe {
-                            set_text(GetDlgItem(hwnd, SEL_RESULT), &to_crlf(&translated));
-                            let status = reply
-                                .outcome
-                                .status
-                                .unwrap_or_else(|| "翻译完成".to_owned());
-                            set_text(GetDlgItem(hwnd, SEL_STATUS), &status);
-                        },
-                        Err(err) => unsafe {
-                            set_text(GetDlgItem(hwnd, SEL_RESULT), &to_crlf(&err));
-                            set_text(GetDlgItem(hwnd, SEL_STATUS), "翻译失败");
-                        },
-                    }
+                match reply.outcome.result {
+                    Ok(translated) => unsafe {
+                        set_text(GetDlgItem(hwnd, SEL_RESULT), &to_crlf(&translated));
+                        let status = reply
+                            .outcome
+                            .status
+                            .unwrap_or_else(|| "翻译完成".to_owned());
+                        set_text(GetDlgItem(hwnd, SEL_STATUS), &status);
+                    },
+                    Err(err) => unsafe {
+                        set_text(GetDlgItem(hwnd, SEL_RESULT), &to_crlf(&err));
+                        set_text(GetDlgItem(hwnd, SEL_STATUS), "翻译失败");
+                    },
                 }
             }
             0
@@ -892,6 +1024,7 @@ pub(super) unsafe extern "system" fn select_proc(
                         let mut guard = cell.borrow_mut();
                         let ps = guard.as_mut()?;
                         ps.direction = ps.direction.flip();
+                        ps.manual_direction = true;
                         Some(ps.direction)
                     });
                     if let Some(dir) = next_dir {
@@ -903,6 +1036,7 @@ pub(super) unsafe extern "system" fn select_proc(
                 }
                 SEL_PDF_CLEAN => unsafe {
                     let on = SendMessageW(GetDlgItem(hwnd, SEL_PDF_CLEAN), BM_GETCHECK, 0, 0) == 1;
+                    let current = get_text(GetDlgItem(hwnd, SEL_SOURCE));
                     let has_raw = POPUP_STATE.with(|cell| {
                         if let Some(ps) = cell.borrow_mut().as_mut() {
                             ps.pdf_clean = on;
@@ -912,8 +1046,18 @@ pub(super) unsafe extern "system" fn select_proc(
                         }
                     });
                     if has_raw {
-                        apply_source_from_raw(hwnd);
-                        start_translation(hwnd);
+                        let edited = POPUP_STATE.with(|cell| {
+                            cell.borrow()
+                                .as_ref()
+                                .is_some_and(|ps| current != ps.auto_source)
+                        });
+                        if edited {
+                            // Keep the user's edits in the source box; only re-clean untouched text.
+                            start_translation(hwnd);
+                        } else {
+                            apply_source_from_raw_keep_direction(hwnd);
+                            start_translation(hwnd);
+                        }
                     }
                 },
                 SEL_RETRANSLATE => unsafe {
