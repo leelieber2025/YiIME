@@ -6,6 +6,18 @@
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-27
+
+**升级后请重启电脑。**
+
+### 修复
+
+- 修复设置窗口中划词翻译选项不显示、保存时误报“快捷键无效”的问题。
+- 修复划词翻译连续触发时可能卡在“翻译中…”的问题。
+- 修复划词快捷键修改失败时旧快捷键一并失效的问题。
+- 改进划词翻译前后的剪贴板备份与还原。
+- 修复 PDF 文本清理误删正文数字、连字换行未能拼回单词，以及切换“PDF 去空格/换行”覆盖手动编辑和翻译方向的问题。
+
 ## [0.4.0] - 2026-12-25
 
 **升级后请重启电脑。**
@@ -513,7 +525,8 @@ Linux：
 
 - 命令行工具 `yiime`（`query` 查候选、`translate` 测试翻译），提供 tar.gz 与 .deb。
 
-[Unreleased]: https://github.com/leelieber2025/YiIME/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/leelieber2025/YiIME/compare/v0.4.1...HEAD
+[0.4.1]: https://github.com/leelieber2025/YiIME/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/leelieber2025/YiIME/compare/v0.3.6...v0.4.0
 [0.3.6]: https://github.com/leelieber2025/YiIME/compare/v0.3.5...v0.3.6
 [0.3.5]: https://github.com/leelieber2025/YiIME/compare/v0.3.3...v0.3.5
